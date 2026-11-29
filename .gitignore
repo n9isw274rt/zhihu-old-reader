@@ -1,3 +1,5 @@
 dist/
 node_modules/
 *.log
+# 本地归档的一次性调试脚本，不入库；确认不需要后可整个删掉
+archive/

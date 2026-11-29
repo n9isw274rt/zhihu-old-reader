@@ -39,6 +39,8 @@ function makeDom(html, url) {
   const st = {};
   st.navs = () => (dom.window.__navRec || []).slice();
   st.exited = () => st.navs().length > 0;
+  // 当前 jsdom 上 location 不可改写，桩会失败；失败时「是否导航」的断言没有意义，标 SKIP
+  st.navHooked = () => !st.navs().some((x) => String(x[0]).indexOf('hook-failed') === 0);
   return { dom, st };
 }
 
@@ -65,14 +67,16 @@ const data = { initialState: { entities: {
 
   for (const a of d.querySelectorAll('.zh-feed-title')) a.click();
   await sleep(150);
-  check('点卡片不触发退出', !st.exited(), JSON.stringify(st.navs()));
+  if (st.navHooked()) check('点卡片不触发退出', !st.exited(), JSON.stringify(st.navs()));
+  else results.push(['SKIP', '点卡片不触发退出（jsdom 无法桩 location）', '']);
 
   // 卡片链接本身就是「带 ?zh_old=1 的地址」，退出旧版会把 zh_old=1 去掉并刷新
   const exit = d.querySelector('.zh-exit');
   check('主页有退出入口', !!exit);
   if (exit) exit.click();
   await sleep(150);
-  check('点退出旧版确实导航', st.exited(), JSON.stringify(st.navs()));
+  if (st.navHooked()) check('点退出旧版确实导航', st.exited(), JSON.stringify(st.navs()));
+  else results.push(['SKIP', '点退出旧版确实导航（jsdom 无法桩 location）', '']);
   dom.window.close();
 }
 
@@ -92,8 +96,12 @@ const data = { initialState: { entities: {
   if (exit) exit.click();
   await sleep(200);
   const navs = st.navs();
-  check('问题页退出确实导航', navs.length > 0, JSON.stringify(navs));
-  check('问题页退出目标是 zh_raw=1', navs.some((x) => /zh_raw=1/.test(x[1])), JSON.stringify(navs));
+  if (st.navHooked()) {
+    check('问题页退出确实导航', navs.length > 0, JSON.stringify(navs));
+    check('问题页退出目标是 zh_raw=1', navs.some((x) => /zh_raw=1/.test(x[1])), JSON.stringify(navs));
+  } else {
+    results.push(['SKIP', '问题页退出导航（jsdom 无法桩 location）', '']);
+  }
   dom.window.close();
 }
 
