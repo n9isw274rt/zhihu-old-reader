@@ -131,4 +131,5 @@ document-start
 - 脚本依赖的页面结构：`.TopstoryItem`、`#js-initialData`、`/api/v4/...`；知乎改版后需要跟着调整；
 - 内联 `<style>` 依赖文档允许 inline style（当前知乎页面允许；若将来加 CSP 需改回外链）；
 - 旧版页头是定宽设计：`.zu-top` 高度固定 46px，但窄屏下搜索/导航的浮动会溢出。`.zu-main` 带 `clear:both`，会把溢出部分算成额外高度，导致页头补入时正文整体下跳。因此 `@media (max-width:900px)` 隐藏站内搜索，`≤430px` 再隐藏站内导航；改这块时务必保持页头实际高度仍是 46px（与占位一致）；
+- 页头有两种定位模式：`>1024px` 时 z.css 把 `.zu-top` 设为 `position:fixed`，并用 `body.zhi{padding-top:46px}` 预留高度；`≤1024px` 时是 `static`、body 无 padding。`zh-shell-top` 占位必须跟着切换——宽屏用 `position:fixed` 覆盖那块预留区域（不参与文档流），窄屏才用 46px 静态占位。否则宽屏下会多占 46px，页头补入时正文上跳；
 - `archive/` 里是一次性调试脚本，不入库，随时可删。

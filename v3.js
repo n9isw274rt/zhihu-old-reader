@@ -1278,6 +1278,10 @@
       '.zu-top{min-width:0}',
       /* 页头后补期间的等高占位：与 .zu-top 实测高度一致，补上时正文不会被顶下去 */
       '.zh-shell-top{height:46px;box-sizing:border-box;background:#f2f6fb;border-bottom:1px solid #e3eaf3}',
+      /* z.css 在 >1024px 把页头设成 position:fixed，并用 body.zhi 的 padding-top:46px 预留高度。
+         此时占位若还参与文档流，会再占 46px（正文先到 92px），真实页头一补进来正文就上跳 46px。
+         改成 fixed 覆盖同一块预留区域：占位不占流，宽屏下也不会跳。 */
+      '@media (min-width:1025px){.zh-shell-top{position:fixed;top:0;left:0;right:0;z-index:19}}',
       '.zu-top .zg-wrap,.zu-top .content{width:auto!important;max-width:960px!important;margin:0 auto!important;box-sizing:border-box!important}',
       /* 页脚同样是抓来的，.content.zg-wrap 也是 990px */
       '.zh-footer{overflow-x:hidden}',
