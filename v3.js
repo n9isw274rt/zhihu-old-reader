@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎旧版阅读器
 // @namespace    https://github.com/n9isw274rt/zhihu-old-reader
-// @version      3.0.2
+// @version      3.0.3
 // @description  知乎旧版界面：问题页打开即接管，不再加载原站页面（?zh_raw=1 看原页）；含图片放大、楼中楼、评论分页、排序、竖排阅读导航、视频弹层
 // @author       n9isw274rt
 // @match        https://www.zhihu.com/
@@ -610,9 +610,17 @@
       syncNavState();
     }
 
+    // 回答停靠位置：顶部留 40px，头像和作者行不会贴住视口边。
+    // NAV_CURRENT_LINE 是判定「当前读到哪条」的线，略低于停靠位（取 24px 余量，短回答也不会误判）；
+    // NAV_BACK_TOLERANCE 是「已经滚进当前回答多深，才把『上一条』理解为跳到上一条」，
+    // 数值 ≈ 旧 8/80/200 组合的手感（约滚进 136px）。
+    var NAV_TOP_GAP = 40;
+    var NAV_CURRENT_LINE = NAV_TOP_GAP + 24;
+    var NAV_BACK_TOLERANCE = 160;
+
     function navCurrentIndex() {
       if (!navItems.length) return 0;
-      var line = window.scrollY + 80;
+      var line = window.scrollY + NAV_CURRENT_LINE;
       for (var i = 0; i < navItems.length; i++) {
         var r = navItems[i].getBoundingClientRect();
         if (r.top + window.scrollY + r.height > line) return i;
@@ -624,12 +632,12 @@
       if (!navItems.length) return;
       var cur = navCurrentIndex();
       var curTop = navItems[cur].getBoundingClientRect().top + window.scrollY;
-      var into = (window.scrollY + 80) - curTop;
-      var target = (dir < 0) ? ((into > 200) ? cur : Math.max(0, cur - 1))
+      var into = (window.scrollY + NAV_CURRENT_LINE) - curTop;
+      var target = (dir < 0) ? ((into > NAV_BACK_TOLERANCE) ? cur : Math.max(0, cur - 1))
                              : Math.min(navItems.length - 1, cur + 1);
       var el = navItems[target];
       if (!el) return;
-      var y = el.getBoundingClientRect().top + window.scrollY - 8;
+      var y = el.getBoundingClientRect().top + window.scrollY - NAV_TOP_GAP;
       window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
     }
 
@@ -724,7 +732,7 @@
 
         // 底部“加载更多回答”：把视口带到新加载的第一条，别让用户以为没反应
         if (source === 'pager' && firstNew) {
-          var top = firstNew.getBoundingClientRect().top + window.scrollY - 8;
+          var top = firstNew.getBoundingClientRect().top + window.scrollY - NAV_TOP_GAP;
           try {
             window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
           } catch (e) {
@@ -1585,7 +1593,7 @@
     if (wantAid) {
       var target = document.getElementById('answer-' + wantAid);
       if (target) {
-        var ty = target.getBoundingClientRect().top + window.scrollY - 8;
+        var ty = target.getBoundingClientRect().top + window.scrollY - NAV_TOP_GAP;
         window.scrollTo(0, Math.max(0, ty));
       }
     }
