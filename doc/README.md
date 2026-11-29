@@ -5,6 +5,7 @@
 | [architecture.md](architecture.md) | 整体架构、问题页/主页流程、关键设计取舍、代码地图 |
 | [loading.md](loading.md) | 首屏加载优化：实测数据、每个优化的原因与代价、如何复测 |
 | [testing.md](testing.md) | jsdom 回归测试、真机 CDP 调试、手动验收清单 |
+| [known-issues.md](known-issues.md) | 已知问题、暂不修的取舍、设计硬约束 |
 | [release.md](release.md) | 版本号规则、tag 发版、CI 行为、回滚方式 |
 
 ## 项目结构

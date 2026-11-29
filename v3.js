@@ -277,9 +277,6 @@
     '.zh-boot-hd{font-size:13px;color:#999;border-bottom:1px solid #eee;padding-bottom:12px;margin-bottom:26px}',
     '.zh-boot-t{font-size:18px;font-weight:700;line-height:1.5;color:#222}',
     '.zh-boot-s{margin-top:12px;color:#8590a6;font-size:13px}',
-    '.zh-boot-bar{margin-top:18px;height:3px;background:#eee;overflow:hidden;border-radius:2px;position:relative}',
-    '.zh-boot-bar:after{content:"";position:absolute;left:-40%;top:0;bottom:0;width:40%;background:#0e6eb8;animation:zhb 1.1s ease-in-out infinite}',
-    '@keyframes zhb{0%{left:-40%}100%{left:100%}}',
     '.zh-boot-err{margin-top:16px;padding:12px 14px;border:1px solid #f0d6d2;background:#fff8f7;color:#b03a2e;border-radius:4px;line-height:1.7}',
     '.zh-boot-act{margin-top:16px}',
     '.zh-boot-act a{display:inline-block;margin:0 10px 8px 0;padding:6px 16px;border:1px solid #ddd;border-radius:3px;color:#0e6eb8;cursor:pointer;font-size:13px;text-decoration:none}',
@@ -323,7 +320,6 @@
         '<div class="zh-boot-hd">知乎 · 旧版阅读</div>' +
         '<div class="zh-boot-t" id="zh-boot-title">正在加载…</div>' +
         '<div class="zh-boot-s" id="zh-boot-status">已跳过知乎原页面，正在获取问题数据…</div>' +
-        '<div class="zh-boot-bar"></div>' +
       '</div></body></html>';
     // 只用 document.open/write 接管：实测在这里调 window.stop() 会把这次导航一并掐掉，
     // document 变成空白文档，后面写进去的内容全丢（原页面也回不来）。
@@ -352,8 +348,6 @@
     if (!host) return;
     setBootTitle('暂时打不开这个问题');
     setBootStatus('原页面已经被跳过，所以这里不会卡。');
-    var bar = host.querySelector('.zh-boot-bar');
-    if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
 
     var box = document.createElement('div');
     box.className = 'zh-boot-err';
@@ -1283,7 +1277,7 @@
       /* 旧版页头是从 /log 抓来的，自带 990px 固定宽度，必须压回自适应 */
       '.zu-top{min-width:0}',
       /* 页头后补期间的等高占位：与 .zu-top 实测高度一致，补上时正文不会被顶下去 */
-      '.zh-shell-top{height:46px;box-sizing:border-box;background:#fff;border-bottom:1px solid #eee}',
+      '.zh-shell-top{height:46px;box-sizing:border-box;background:#f2f6fb;border-bottom:1px solid #e3eaf3}',
       '.zu-top .zg-wrap,.zu-top .content{width:auto!important;max-width:960px!important;margin:0 auto!important;box-sizing:border-box!important}',
       /* 页脚同样是抓来的，.content.zg-wrap 也是 990px */
       '.zh-footer{overflow-x:hidden}',
