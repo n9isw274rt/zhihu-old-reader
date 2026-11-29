@@ -1294,7 +1294,12 @@
         '.zu-main-content-inner{width:auto!important}',
         '.zu-main-sidebar{display:none!important}',
         '.zu-top .zg-wrap{width:auto!important}',
+        /* 旧版页头是定宽设计：窄屏下搜索框/导航会浮到第二、三行，但 .zu-top 高度仍是 46px，
+           溢出的部分会被 .zu-main 的 clear:both 算成额外高度，页头一补进来正文就往下跳一大块。
+           阅读器自己的窄屏布局用不到站内搜索，直接隐藏，页头稳定在 46px。 */
+        '.zu-top .zu-top-search{display:none!important}',
       '}',
+      '@media (max-width:430px){.zu-top .zu-top-nav{display:none!important}}',
       '.zu-question-big-title{font-size:18px;font-weight:700;margin:0 0 14px;line-height:1.5;color:#222}',
       '.answers-filter{font-size:13px;color:#999;overflow:hidden}',
       '.answers-filter .answers-count{float:left}',

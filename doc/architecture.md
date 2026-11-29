@@ -130,4 +130,5 @@ document-start
 - 元数据 `@name` / `@namespace` 不能改，否则 Tampermonkey 视为另一个脚本，老用户收不到更新；
 - 脚本依赖的页面结构：`.TopstoryItem`、`#js-initialData`、`/api/v4/...`；知乎改版后需要跟着调整；
 - 内联 `<style>` 依赖文档允许 inline style（当前知乎页面允许；若将来加 CSP 需改回外链）；
+- 旧版页头是定宽设计：`.zu-top` 高度固定 46px，但窄屏下搜索/导航的浮动会溢出。`.zu-main` 带 `clear:both`，会把溢出部分算成额外高度，导致页头补入时正文整体下跳。因此 `@media (max-width:900px)` 隐藏站内搜索，`≤430px` 再隐藏站内导航；改这块时务必保持页头实际高度仍是 46px（与占位一致）；
 - `archive/` 里是一次性调试脚本，不入库，随时可删。
