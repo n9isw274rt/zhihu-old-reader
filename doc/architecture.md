@@ -2,7 +2,7 @@
 
 ## 一句话
 
-Tampermonkey 脚本，`@run-at document-start` 在知乎问题页最早时机把文档换成自己的骨架，再用接口数据重建一个 2014 年风格的直排阅读页；首页默认不动，只提供一个手动入口。
+Tampermonkey 脚本，`@run-at document-start` 在知乎问题页最早时机把文档换成自己的骨架，再用接口数据重建一个 2014 年风格的直排阅读页（页头/页脚内置，不再依赖 `/log`）；首页默认不动，只提供一个手动入口。
 
 ## 入口与路由
 
@@ -24,45 +24,51 @@ Tampermonkey 脚本，`@run-at document-start` 在知乎问题页最早时机把
 
 ```
 document-start
+  ├─ prefetchFirstPage()  先发首屏请求（fetch 不依赖 DOM），再写骨架
+  │     └─ fetchAnswerPage(0, 20)   唯一的关键请求（正文/赞同/作者/问题标题）
   ├─ loadBootCss()        fetch 主站 z.css 文本（约 60KB gzip / 293KB 文本）
-  └─ writeBootSkeleton()  document.open/write：骨架 + 46px 占位思路的来源
+  └─ writeBootSkeleton()  document.open/write：只有「正在加载」，**不画页头**
         │
-        ├─ fetchAnswerPage(0, 20)   首屏关键路径（正文/赞同/作者）
-        ├─ fetchText('/question/<qid>/log')  外壳（页头/页脚/标题/CSS 文件名），不挡首屏
-        └─ bootCssTextP
+        数据齐 → 拼整页字符串（CSS 内联 + 内置页头/页脚 + 回答按当前排序）
               │
-        数据齐 → 拼整页字符串（CSS 内联、回答按当前排序）
+        document.open/write  →  fixImages → buildNav → observeAnswers(false) → bindEvents
               │
-        document.open/write  →  fixImages → buildNav → observeAnswers → bindEvents
-              │
-        /log 晚到 → applyShell()  填等高占位；CSS 常量加载失败时才改用 /log 的地址
-              │
-        fillCommentCounts()  评论数后补，不挡首屏
+        requestIdleCallback 里 fillCommentCounts()  评论数后补，不挡首屏
 ```
+
+页头/页脚（`SHELL_TOP` / `SHELL_FOOTER`）是脚本自带的常量，跟整页一起出现，
+所以骨架到正文是**一次换页**，不存在「页头先出来、正文后到」或「页头晚到把正文顶下去」。
+`z.css` 地址失效时的自愈见下面「CSS 内联」。
+
 
 ### 为什么要 document.write 两次
 
 - 第一次（骨架）：在 `document-start` 立刻 `document.open()/write()/close()`，原文档的解析器被中止，知乎的 bundle 不会执行。实测在这里调 `window.stop()` 会把本次导航一起掐掉，文档变空白，所以只用 `document.write`。
 - 第二次（正页）：拿到回答后整页重写。代价是文档上原有的监听器、扩展样式都会失效，因此 `bindEvents()` 重新绑定，并把扩展注入的字体 `<style>`（如 `Force_Custom_Fonts`）抄回新文档。
 
-### 外壳后补
+### 页头 / 页脚内置
 
-`/log` 是 2014 年的服务端页面，慢且只是装饰。首屏不再等它：
+3.1.0 之前这两个区块是抓 `/question/<qid>/log`（2014 年的服务端页面）里的 `.zu-top` / `#zh-footer`，
+为一个装饰性页头付一次 630~750ms 的源站往返，还带来「先摆 46px 空占位、等它回来再替换」那套逻辑
+（占位高度、宽屏 fixed 与切除、窄屏溢出，都是为它服务的）。现在改成脚本自带的常量：
 
-- 页头位置先放 `<div id="zh-shell-top" class="zh-shell-top">`，高度 46px，与真实 `.zu-top` 实测一致；
-- `/log` 回来后用 `replaceSlot()` 原位替换成 `.zu-top` / `#zh-footer`，保持它们直接挂在 `body` 下（不套 wrapper，避免破坏旧 CSS 选择器）；
-- `/log` 失败就把占位移除，正文不动。
+- `SHELL_TOP` / `SHELL_FOOTER` 沿旧版类名（`.zu-top` / `.zg-wrap`），观感照 2014：
+  **顶蓝底（`#0e6eb8`）、白字、白底搜索框**，和 `extraCss` 里阅读器的配色同源；
+- 骨架阶段**不画页头**：先给一版干净的「正在加载」，整页渲染时页头/页脚跟正文一起出现，
+  视觉上只有一次换页，没有后补、没有位移；
+- 页头里的「退出旧版」带 `.zh-exit`，复用同一个事件委托。
 
 ### CSS 内联
 
 主站 CSS 在 `document.write` 出来的文档里**不会可靠地挡首屏**，晚到会让整页重排（CLS 0.3~1.0），而且骨架/正页各挂一个 `<link>` 会把同一份 CSS 下载两遍。现在的做法：
 
-1. 骨架阶段 `fetch(CSS_URL)` 取文本；
+1. 骨架阶段按顺序试候选地址取文本：上次学到的（`localStorage.zh_old_css_url`）→ 写死的 `CSS_URL`；
 2. 正页里内联成 `<style data-zh-main-css>`；
-3. 取不到（404/超时/内容不像 CSS）→ 退回外链 `<link data-zh-css>` + `ensureBaseCss()` 兜底；
-4. 外链真的加载失败（`data-zh-css-failed`）时，才在 `applyShell()` 里换成 `/log` 给的真实文件名。
+3. 都取不到（404/超时/内容不像 CSS）→ 退回外链 `<link data-zh-css>`，并 `ensureBaseCss()` 补 `BASE_CSS`；
+4. 外链也加载失败（`data-zh-css-failed`）→ `healCssUrl()` 去 `/log` 学一次当前文件名，换到 `<link>` 上并记住。
 
-`CSS_URL` 是硬编码的带 hash 文件名，站方改版后可能过期；兜底路径保证过期时页面仍可读（结构样式 + 晚到的真实 CSS）。
+`CSS_URL` 是硬编码的带 hash 文件名，站方改版后会过期。正常访问**一次 `/log` 都不发**；
+只有写死地址失效时才走第 4 步，学到的地址下次直接命中。
 
 ## 数据接口
 
@@ -72,7 +78,7 @@ document-start
 | 评论数 | 同上，`include=data[*].comment_count`（单独一条） |
 | 根评论 | `/api/v4/answers/<aid>/root_comments?order_by=time&limit=20&offset=` |
 | 楼中楼 | `/api/v4/comments/<cid>/child_comments?order_by=time&limit=20&offset=` |
-| 旧版外壳 | `/question/<qid>/log`（服务端渲染的 2014 页面） |
+| 旧版外壳 `/log` | `/question/<qid>/log` —— **只在 z.css 地址失效时**用来学当前文件名，平时不请求 |
 | 首页信息流 | `/api/v3/feed/topstory/recommend?...&page_number=N` |
 | 热榜 | `/api/v3/feed/topstory/hot-lists/total?limit=15` |
 
@@ -118,9 +124,11 @@ document-start
 
 | 区段 | 关键函数 |
 | --- | --- |
-| 通用工具 | `fetchJSON` / `fetchText` / `safeContent` / `lazyContentImgs` / `fetchAnswerPage` / `fillCommentCounts` / `parseOldShell` |
-| 骨架 | `loadBootCss` / `writeBootSkeleton` / `renderBootError` |
-| 问题页主流程 | `zhOldReader`（内部：`fixImages` / `buildNav` / `observeAnswers` / `loadMore` / `sortAnswers` / `makeAnswerHtml` / `loadComments` / `expandReplies` / `applyShell`） |
+| 通用工具 | `fetchJSON` / `fetchText` / `safeContent` / `lazyContentImgs` / `fetchAnswerPage` / `fillCommentCounts` |
+| 内置页头页脚 | `SHELL_TOP` / `SHELL_FOOTER` / `readLearnedCssUrl` / `rememberCssUrl` / `healCssUrl` |
+| 首屏预取 | `prefetchFirstPage`（先把唯一那条请求发出去，再写骨架） |
+| 骨架 | `loadBootCss` / `tryFetchCss` / `writeBootSkeleton` / `renderBootError` |
+| 问题页主流程 | `zhOldReader`（内部：`fixImages` / `buildNav` / `observeAnswers` / `loadMore` / `sortAnswers` / `makeAnswerHtml` / `loadComments` / `expandReplies` / `ensureBaseCss`） |
 | 入口 | `routeKind` / `exitOld` / `startReader` / `installLinkGuard` / `boot` |
 | 主页 | `zhOldHome` / `fromInitial` / `fromDom` / `fetchFeedPage` / `fetchHotList` / `loadHomeMore` |
 | 悬浮入口 | `ensureBtn` / `showBtn` / `busyBadge` / `startManual` |
@@ -130,6 +138,11 @@ document-start
 - 元数据 `@name` / `@namespace` 不能改，否则 Tampermonkey 视为另一个脚本，老用户收不到更新；
 - 脚本依赖的页面结构：`.TopstoryItem`、`#js-initialData`、`/api/v4/...`；知乎改版后需要跟着调整；
 - 内联 `<style>` 依赖文档允许 inline style（当前知乎页面允许；若将来加 CSP 需改回外链）；
-- 旧版页头是定宽设计：`.zu-top` 高度固定 46px，但窄屏下搜索/导航的浮动会溢出。`.zu-main` 带 `clear:both`，会把溢出部分算成额外高度，导致页头补入时正文整体下跳。因此 `@media (max-width:900px)` 隐藏站内搜索，`≤430px` 再隐藏站内导航；改这块时务必保持页头实际高度仍是 46px（与占位一致）；
-- 页头有两种定位模式：`>1024px` 时 z.css 把 `.zu-top` 设为 `position:fixed`，并用 `body.zhi{padding-top:46px}` 预留高度；`≤1024px` 时是 `static`、body 无 padding。`zh-shell-top` 占位必须跟着切换——宽屏用 `position:fixed` 覆盖那块预留区域（不参与文档流），窄屏才用 46px 静态占位。否则宽屏下会多占 46px，页头补入时正文上跳；
+- **页头是我们自己的 46px 单行布局**（不再是抓来的旧版定宽带浮动页头）：容器复用 `.zu-top` / `.zg-wrap`，
+  内层是 flex 行（`.zh-top-row`）。改这块时保持 `.zu-top` 实际高度 46px，否则宽屏 z.css 的
+  `body.zhi{padding-top:46px}` 预留高度会和实际高度对不上；
+- 页头内层类名（`.zu-top-nav` / `.zu-top-search`）和旧版 z.css 撞车，所以都在 `extraCss` 里带 `.zu-top` 前缀拼特异性，
+  并依赖「extraCss 在 z.css 之后」这个顺序压过它 —— 别把内联 `<style>` 的顺序调反；
+- 定位模式仍然交给 z.css：`>1024px` 是 `position:fixed` + `body.zhi` padding，`≤1024px` 是静态；
+  我们只覆盖高度/内边距/内部布局，不覆盖 position；
 - `archive/` 里是一次性调试脚本，不入库，随时可删。

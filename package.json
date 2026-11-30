@@ -5,7 +5,8 @@
 		"build": "node scripts/build.mjs",
 		"test": "node tests/repro-exit.mjs ./v3.js && node tests/repro-shell.mjs ./v3.js",
 		"e2e": "node tests/e2e-exit.mjs ./v3.js",
-		"perf": "node tests/perf-probe.mjs ./v3.js"
+		"perf": "node tests/perf-probe.mjs ./v3.js",
+		"bench": "node tests/bench-startup.mjs --scripts=v3.js --runs=6 --instrument --log-fail"
 	},
 	"dependencies": {
 		"jsdom": "^31.0.0"

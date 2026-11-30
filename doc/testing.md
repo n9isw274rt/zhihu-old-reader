@@ -13,14 +13,39 @@ node tests/repro-shell.mjs ./v3.js
 | 脚本 | 覆盖点 |
 | --- | --- |
 | `tests/repro-exit.mjs` | 卡片链接带 `?zh_old=1` 时点卡片不会被当成「退出旧版」；主页/问题页的退出入口存在（导航部分在 jsdom 里标 SKIP） |
-| `tests/repro-shell.mjs` | `/log` 慢 2.8s 时回答先出现、有 46px 占位；外壳回来后补入且正文位置不变；`/log` 失败撤占位；兜底 CSS 404 时换成 `/log` 的地址；正文图片带 `lazy` |
+| `tests/repro-shell.mjs` | 骨架阶段没有页头；整页渲染时页头/页脚跟正文同时到位、且是 `body` 直接子元素；页头是蓝底白字（`#0e6eb8` + 白字）、有搜索框和导航、没有提问按钮；渲染完成后 body 结构不再变化（无位移）；正常访问一次 `/log` 都不发；z.css 常量 404 时退回外链 + `BASE_CSS` 并用 `/log` 学到正确地址；正文图片带 `lazy` |
 | `tests/e2e-exit.mjs` | 真实浏览器（需 CDP）验证退出旧版/点卡片行为；用本地桩页面跑，不依赖登录 |
+| `tests/bench-startup.mjs` | 离线启动耗时 A/B（见下节），桩服务由它自己拉起 |
 
 说明：
 
 - `repro-exit.mjs` 里「退出是否真的导航」依赖改写 `location`，当前 jsdom 不支持，相关断言会标 `SKIP`（不是失败）；真机上另有手动验收项。
-- jsdom 不会真正加载样式表，所以 `repro-shell.mjs` 的首屏会等满 1s 的 CSS 上限，测试里的 `/log` 延迟因此设为 2.8s。
+- jsdom 不会触发 `<link rel=stylesheet>` 的 load 事件，所以「CSS 内联成功/退回外链」这两个分支要靠 `fetch` 桩来区分（见脚本里的 `mode`）。
 - 测试脚本从仓库根目录运行，默认读 `./v3.js`，可传别的路径。
+
+## 离线启动耗时 A/B（不联网、不需要登录）
+
+改首屏逻辑时用它：本地桩服务把「TTFB / 回答接口 / `/log` / CSS」四段延迟固定住，只比较脚本自身开销，
+同一浏览器会话里交替跑改前改后两份脚本，抵消机器漂移。
+
+```bash
+# 1) 拉起带调试端口的 headless 浏览器（不要动日常 profile）
+msedge --headless=new --remote-debugging-port=9444 \
+       --user-data-dir="%TEMP%\zhbench" --no-first-run --disable-extensions about:blank
+
+# 2) 交替跑两份脚本，各 8 轮
+node tests/bench-startup.mjs --scripts=v3.base.js,v3.js --runs=8 --instrument --log-fail
+```
+
+- `--instrument`：自动给两份脚本插阶段打点（`answersDone` / `pageBuilt` / `pageWritten` / `bootDone`），
+  两边的插桩开销一致才公平；
+- `--body-kb=12`：把单条回答正文放到 12KB，模拟重内容页；`--answers=` / `--css-kb=` 同理；
+- `--log-fail`：让 `/log` 500。3.1.0 起正常流程已经不发 `/log`，这个开关现在只影响「CSS 自愈」那条路径；
+  想看 `/log` 对页头的影响，就不加它，桩里的 `/log` 会按 `--log-delay`（默认 650ms）返回；
+- 输出里 `requests` / `reqKb` 是子资源请求数和体积，`shellAt` 是页头出现时刻，`paired` 是逐轮配对差（负值 = 第二份更快）；
+- 桩服务由探针自己拉起，不用手动开。
+
+注意：单次墙钟抖动可达 ±50ms，**只看 8~10 轮的配对中位数**，不要看单轮。
 
 ## 真机调试（CDP）
 
@@ -52,7 +77,9 @@ node tests/repro-shell.mjs ./v3.js
 **问题页**
 
 - [ ] 打开 `/question/<qid>` 直接进旧版，不闪原页面
-- [ ] 页头/页脚正常补入，正文不跳动（滚动位置、首条回答位置稳定）
+- [ ] 骨架只有「正在加载」，页头跟正文一起出现（不是先出一条空条再补），正文不跳动（滚动位置、首条回答位置稳定）
+- [ ] 页头：**顶蓝底白字**，知乎 logo / 首页·话题·发现 / 白底搜索框 / 退出旧版；窄屏（<900px）隐藏搜索、≤430px 隐藏导航，页头仍是 46px
+- [ ] 页头「退出旧版」可用
 - [ ] 排序：按质量 / 按时间，切换后位置不跑
 - [ ] 阅读导航：上一条/下一条、`1 / N`；停靠后回答顶部留白约 40px，头像完整可见
 - [ ] 评论：展开、加载更多、楼中楼「展开 N 条回复」

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎旧版阅读器
 // @namespace    https://github.com/n9isw274rt/zhihu-old-reader
-// @version      3.0.3
+// @version      3.1.0
 // @description  知乎旧版界面：问题页打开即接管，不再加载原站页面（?zh_raw=1 看原页）；含图片放大、楼中楼、评论分页、排序、竖排阅读导航、视频弹层
 // @author       n9isw274rt
 // @match        https://www.zhihu.com/
@@ -30,14 +30,20 @@
   // 列表接口一次把正文、赞同、作者都带回来，别为每条回答再单独发请求。
   // 注意知乎 include 解析的怪癖：voteup_count 和 comment_count 同时要，后者会被吞掉，
   // 所以评论数另外发一条只带 comment_count 的请求，按 id 合并（两条请求都只是列表页大小）。
+  // question.title 是页面标题的唯一来源（以前还能从 /log 的 <title> 兜底，现在不抓 /log 了）。
   var LIST_INCLUDE = 'data[*].content,data[*].voteup_count,data[*].updated_time,' +
+                     'data[*].question.title,' +
                      'data[*].author.name,data[*].author.headline,data[*].author.avatar_url,' +
                      'data[*].author.url_token';
   var COMMENT_INCLUDE = 'data[*].comment_count';
 
   var RAW_QUERY = 'zh_raw=1';   // 逃生口：带这个参数就完全不碰原页面
 
+  // 旧版主页头尾现在自己带（以前靠抓 /question/<qid>/log，那是一次 630~750ms 的源站往返）。
+  // 代价是这份带 hash 的 z.css 地址没人再帮我们纠正了：失效时先试 localStorage 里学到的地址，
+  // 都不行才退回外链 + BASE_CSS，并在后台用 /log 学一次正确的地址（见 healCssUrl）。
   var CSS_URL = '/static/revved/-/css/z.030a2a98.css';
+  var CSS_URL_KEY = 'zh_old_css_url';
 
   function isRawMode() {
     return /(?:^|[?&])zh_raw=1(?:&|$)/.test(location.search);
@@ -52,7 +58,8 @@
     return location.pathname + (parts.length ? '?' + parts.join('&') : '') + location.hash;
   }
 
-  // 主站 CSS 拉不到时的兜底（只兜结构，样式全在 extraCss 里）
+  // 主站 CSS 拉不到时的兜底（只兜结构，样式全在 extraCss 里）。
+  // 页头/页脚的样式在 extraCss 里，这里只保证没有 z.css 时几何尺寸也对得上。
   var BASE_CSS = [
     'body{margin:0;font:14px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#222;background:#fff}',
     'a{color:#175199;text-decoration:none}',
@@ -60,9 +67,9 @@
     '.zu-main{overflow:hidden;padding:20px 0 50px}',
     '.zu-main-content{float:left;width:640px}',
     '.zu-main-sidebar{float:right;width:290px}',
-    '.zu-top{background:#fff;border-bottom:1px solid #eee;padding:8px 0;margin-bottom:16px}',
-    '.zu-top .zg-wrap{display:flex;gap:16px;align-items:center;font-size:13px}',
-    '.zu-top a{color:#666}',
+    '.zu-top{background:#0e6eb8;border-bottom:1px solid #0b5f9f;height:46px;box-sizing:border-box}',
+    '.zu-top .zg-wrap{padding:0 16px}',
+    '.zu-top a{color:#fff}',
     '#zh-footer{clear:both;text-align:center;color:#999;font-size:12px;padding:28px 0;border-top:1px solid #eee}',
     '.zm-item-answer{position:relative}',
     '.zm-votebar{position:absolute;left:-48px;top:16px;width:40px;text-align:center}',
@@ -150,14 +157,25 @@
     });
   }
 
-  function fetchText(url) {
-    return fetch(url, { credentials: 'include', cache: 'no-store' }).then(function (res) {
+  function fetchText(url, timeoutMs) {
+    var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+    var timer = 0;
+    var opt = { credentials: 'include', cache: 'no-store' };
+    if (ctl && timeoutMs) {
+      opt.signal = ctl.signal;
+      timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, timeoutMs);
+    }
+    return fetch(url, opt).then(function (res) {
+      clearTimeout(timer);
       if (!res.ok) {
         var err = new Error('HTTP ' + res.status);
         err.status = res.status;
         throw err;
       }
       return res.text();
+    }, function (e) {
+      clearTimeout(timer);
+      throw e;
     });
   }
 
@@ -227,32 +245,69 @@
     return byId;
   }
 
-  // /question/<qid>/log 还是 2014 年的服务端页面：标题、页头、页脚、当前 z.css 都在这份 HTML 里
-  function parseOldShell(html) {
-    var out = { top: '', footer: '', css: '', title: '' };
+  // ==================== 内置页头 / 页脚 ====================
+  //
+  // 这两个区块原来是从 /question/<qid>/log（2014 年的服务端页面）里抓 .zu-top / #zh-footer，
+  // 为了一个装饰性页头付一次 630~750ms 的源站往返，还带来「页头晚到再补」那套占位 + 重排。
+  // 现在自己带：结构沿用旧版的类名（.zu-top / .zg-wrap），观感照 2014 —— 顶蓝底（#0e6eb8）、白字、白底搜索框。
+  //
+  // 注意：骨架阶段（zh-boot）故意不画页头 —— 先给一版干净的「正在加载」，整页渲染时页头才出现，
+  // 这样从骨架到正文是一次性换页，不会出现「页头先出来、正文后到」的两段式观感。
+  var SHELL_TOP =
+    '<div class="zu-top">' +
+      '<div class="zg-wrap zh-top-row">' +
+        '<a class="zh-top-logo" href="https://www.zhihu.com/" title="知乎">知乎</a>' +
+        '<nav class="zu-top-nav">' +
+          '<a href="https://www.zhihu.com/">首页</a>' +
+          '<a href="https://www.zhihu.com/topic">话题</a>' +
+          '<a href="https://www.zhihu.com/explore">发现</a>' +
+        '</nav>' +
+        '<form class="zu-top-search" action="https://www.zhihu.com/search" method="get" role="search">' +
+          '<input type="text" name="q" placeholder="搜索你感兴趣的内容…" autocomplete="off" aria-label="搜索知乎">' +
+        '</form>' +
+        '<div class="zh-top-actions">' +
+          '<a class="zh-exit zh-top-exit" href="#">退出旧版</a>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+
+  var SHELL_FOOTER =
+    '<div id="zh-footer" class="footer">' +
+      '<div class="content zg-wrap">知乎旧版阅读器 · <a href="https://www.zhihu.com/">www.zhihu.com</a></div>' +
+    '</div>';
+
+  // ---------- 主站 z.css：内联取不到时用 /log 学一次正确地址 ----------
+  function readLearnedCssUrl() {
     try {
-      var doc = new DOMParser().parseFromString(html, 'text/html');
-      var topEl = doc.querySelector('.zu-top');
-      var ftEl = doc.querySelector('#zh-footer');
-      if (topEl) out.top = stripScripts(topEl.outerHTML);
-      if (ftEl) out.footer = stripScripts(ftEl.outerHTML);
-      var links = doc.querySelectorAll('link[rel="stylesheet"][href]');
-      for (var i = 0; i < links.length; i++) {
-        var h = links[i].getAttribute('href') || '';
-        if (/\/static\/revved\/-\/css\/z\.[0-9a-f]+\.css/.test(h)) { out.css = h; break; }
-      }
-      out.title = String(doc.title || '')
-        .replace(/^问题日志\s*[-·—]\s*/, '')
-        .replace(/\s*-\s*知乎\s*$/, '')
-        .trim();
+      var u = localStorage.getItem(CSS_URL_KEY) || '';
+      return /^[^"'\s<>]*z\.[0-9a-f]+\.css$/i.test(u) ? u : '';
     } catch (e) {
-      console.warn('[zh-old] 旧版头尾解析失败', e);
+      return '';
     }
-    return out;
   }
 
-  function stripScripts(html) {
-    return String(html || '').replace(/<script[\s\S]*?<\/script\s*>/gi, '');
+  function rememberCssUrl(u) {
+    try { if (u) localStorage.setItem(CSS_URL_KEY, u); } catch (e) {}
+  }
+
+  // 只在写死的 CSS_URL（以及上次学到的地址）都失效时才发这条请求：正常访问一次 /log 都不抓
+  var cssHealP = null;
+  function healCssUrl(link) {
+    if (cssHealP) return cssHealP;
+    var qid = (location.pathname.match(/question\/(\d+)/) || [])[1];
+    if (!qid) return Promise.resolve('');
+    cssHealP = fetchText('/question/' + qid + '/log', 8000).then(function (html) {
+      var m = /href=["']([^"']*\/static\/revved\/-\/css\/z\.[0-9a-f]+\.css)["']/i.exec(String(html || ''));
+      var u = m ? m[1] : '';
+      if (!u) return '';
+      rememberCssUrl(u);
+      if (link && link.parentNode) link.setAttribute('href', u);
+      return u;
+    }).catch(function (e) {
+      console.warn('[zh-old] z.css 地址纠正失败，继续用兜底样式', e);
+      return '';
+    });
+    return cssHealP;
   }
 
   // 正文图片在「解析那一刻」就带上懒加载。fixImages 里再设属性已经晚了：
@@ -287,17 +342,34 @@
   // 外链 CSS 在 document.write 出来的文档里不会挡首屏，晚到就会把整页重排一次（实测 CLS 0.3~1.0），
   // 而且骨架/正页各挂一个 <link> 会白下两遍（这份 CSS 有 60KB）。
   var bootCssTextP = null;
+  var bootCssUrl = '';
+
+  // 依次试候选地址，第一个拿回「像样样式表」的赢；都不行返回空字符串（调用方退回外链）
+  function tryFetchCss(list, i) {
+    if (i >= list.length) return Promise.resolve(null);
+    return fetch(list[i], { credentials: 'include' }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return res.text();
+    }).then(function (css) {
+      if (typeof css !== 'string' || css.length <= 1000 || css.indexOf('{') < 0) throw new Error('响应不像样式表');
+      return { url: list[i], css: css };
+    }, function (e) {
+      throw e;
+    }).catch(function () {
+      return tryFetchCss(list, i + 1);
+    });
+  }
 
   function loadBootCss() {
     if (bootCssTextP) return bootCssTextP;
-    bootCssTextP = fetch(CSS_URL, { credentials: 'include' }).then(function (res) {
-      if (!res.ok) return '';
-      return res.text();
-    }, function () {
-      return '';
-    }).then(function (css) {
-      // 拿到的不是一份像样的样式表（错误页/空响应）就别内联，退回外链
-      return (typeof css === 'string' && css.length > 1000 && css.indexOf('{') >= 0) ? css : '';
+    var learned = readLearnedCssUrl();
+    var list = [];
+    if (learned) list.push(learned);
+    if (learned !== CSS_URL) list.push(CSS_URL);
+    bootCssTextP = tryFetchCss(list, 0).then(function (hit) {
+      bootCssUrl = hit ? hit.url : '';
+      if (hit && hit.url !== learned) rememberCssUrl(hit.url);   // 下次直接命中
+      return hit ? hit.css : '';
     });
     return bootCssTextP;
   }
@@ -368,26 +440,36 @@
 
   // ==================== 主流程 ====================
 
-  async function zhOldReader() {
+  // 首屏只有一条网络请求：回答列表。fetch 不依赖 DOM，
+  // 先把它发出去、再写骨架，省掉「写骨架占住主线程」的那段时间。
+  // 代价是请求在 document.open() 之前已经发出：实测 Chrome/Edge 不受影响，
+  // 但规范没保证，个别实现可能在换文档时把在途请求一起掐掉 —— 所以带「刚发出就被打断则补发一次」的兜底。
+  var PREFETCH_ABORT_WINDOW = 2000;
+
+  function prefetchFirstPage(qid) {
+    var t0 = Date.now();
+    var first = fetchAnswerPage(qid, 0, CFG.PAGE_SIZE).catch(function (e) {
+      // HTTP 错误（403/500）说明请求已经到过服务器，重发没意义；只有「秒断」才当成被换文档掐掉
+      if ((e && e.status) || Date.now() - t0 > PREFETCH_ABORT_WINDOW) throw e;
+      console.warn('[zh-old] 首屏请求在换文档时被打断，补发一次', e);
+      return fetchAnswerPage(qid, 0, CFG.PAGE_SIZE);
+    });
+    first.catch(function () {});   // 真正的错误处理在 zhOldReader 的 try/catch；这里只是别留未处理拒绝
+    return { first: first };
+  }
+
+  async function zhOldReader(pre) {
     var qid = (location.pathname.match(/question\/(\d+)/) || [])[1];
     if (!qid) return false;
     var startPath = location.pathname;
 
     setBootStatus('正在获取回答…');
-    // 头尾和回答并发拉；/log 同时提供标题兜底和当前 z.css 文件名。
-    // 它只是页面外壳（页头/页脚），绝不能挡首屏：谁先回谁先画，外壳晚到就后补。
-    var shell = null;
-    var logP = fetchText('/question/' + qid + '/log').then(parseOldShell).then(function (sh) {
-      shell = sh;
-      return sh;
-    }, function (e) {
-      console.warn('[zh-old] 旧版头尾获取失败，已跳过', e);
-      return null;
-    });
+    // 页头/页脚现在是内置常量，没有第二条请求，也没有「晚到后补」
+    if (!pre) pre = prefetchFirstPage(qid);
 
     var first;
     try {
-      first = await fetchAnswerPage(qid, 0, CFG.PAGE_SIZE);
+      first = await pre.first;
     } catch (e) {
       console.warn('[zh-old] 列表接口失败', e);
       renderBootError(apiErrorText(e, '获取回答列表失败'));
@@ -395,9 +477,8 @@
     }
     if (location.pathname !== startPath) return false;
 
-    // 外壳在等回答期间就已经回来，就直接用上，省掉一次后补
-    var pageTitle = first.title || (shell && shell.title) || '知乎问题';
-    var cssUrl = (shell && shell.css) || CSS_URL;
+    // 标题只来自回答接口；取不到就留占位（不再有 /log 的 <title> 兜底）
+    var pageTitle = first.title || '知乎问题';
     document.title = pageTitle + ' - 知乎';
 
     // ---------- 渲染状态 ----------
@@ -576,7 +657,7 @@
       }
     }
 
-    function observeAnswers() {
+    function observeAnswers(measure) {
       var items = [].slice.call(document.querySelectorAll('#zh-question-answer-wrap .zh-question-answer-wrapper'));
       navItems = items;
       navTotal = items.length;
@@ -599,8 +680,10 @@
           navIO.observe(items[i]);
         }
       }
-      // 重挂观察器后先按 DOM 现算一次，避免显示旧值
-      navCur = navCurrentIndex();
+      // 重挂观察器后先按 DOM 现算一次，避免显示旧值。
+      // 首屏那一次不用测：刚 document.write 出来的页面 scrollY 一定是 0，当前回答就是第 1 条，
+      // 而 getBoundingClientRect() 会强制同步布局（重内容页实测 20ms 上下），白白把它压进首屏关键路径。
+      navCur = (measure === false) ? 0 : navCurrentIndex();
       syncNavState();
     }
 
@@ -1274,23 +1357,36 @@
       '#zh-question-answer-wrap .zm-votebar{display:block!important}',
       '.zh-question-answer-wrapper{position:relative;border-top:2px solid #dcdcdc}',
       'body{overflow-x:hidden}',
-      /* 旧版页头是从 /log 抓来的，自带 990px 固定宽度，必须压回自适应 */
-      '.zu-top{min-width:0}',
-      /* 页头后补期间的等高占位：与 .zu-top 实测高度一致，补上时正文不会被顶下去 */
-      '.zh-shell-top{height:46px;box-sizing:border-box;background:#f2f6fb;border-bottom:1px solid #e3eaf3}',
-      /* z.css 在 >1024px 把页头设成 position:fixed，并用 body.zhi 的 padding-top:46px 预留高度。
-         此时占位若还参与文档流，会再占 46px（正文先到 92px），真实页头一补进来正文就上跳 46px。
-         改成 fixed 覆盖同一块预留区域：占位不占流，宽屏下也不会跳。 */
-      '@media (min-width:1025px){.zh-shell-top{position:fixed;top:0;left:0;right:0;z-index:19}}',
-      '.zu-top .zg-wrap,.zu-top .content{width:auto!important;max-width:960px!important;margin:0 auto!important;box-sizing:border-box!important}',
-      /* 页脚同样是抓来的，.content.zg-wrap 也是 990px */
-      '.zh-footer{overflow-x:hidden}',
-      '.zh-footer .content,.zh-footer .zg-wrap{width:auto!important;max-width:960px!important;margin:0 auto!important;box-sizing:border-box!important}',
+      /* ===== 内置页头（46px 一行）：2014 原样——顶蓝底、白字，主色 #0e6eb8 ===== */
+      '.zu-top{min-width:0;height:46px;box-sizing:border-box;background:#0e6eb8!important;border-bottom:1px solid #0b5f9f!important;padding:0!important;margin:0!important}',
+      '.zu-top .zh-top-row{display:flex;align-items:center;height:46px;gap:18px;font-size:14px;line-height:1}',
+      '.zu-top .zh-top-logo{flex:none;font-size:19px;font-weight:700;color:#fff;text-decoration:none;letter-spacing:1px}',
+      '.zu-top .zh-top-logo:hover{color:rgba(255,255,255,.82)}',
+      /* 下面这些类名和旧版 z.css 撞了（.zu-top .zu-top-nav 之类），所以都带上 .zu-top 前缀拼特异性，
+         靠 extraCss 在 z.css 之后生效来压过它 */
+      '.zu-top .zu-top-nav{flex:none;display:flex;gap:17px;float:none;margin:0}',
+      '.zu-top .zu-top-nav a{color:rgba(255,255,255,.88);text-decoration:none;padding:2px 0;border-bottom:2px solid transparent;float:none;margin:0}',
+      '.zu-top .zu-top-nav a:hover{color:#fff;border-bottom-color:#fff}',
+      '.zu-top .zu-top-search{flex:1;min-width:0;display:flex!important;align-items:center;float:none;margin:0!important;position:static!important;width:auto!important}',
+      '.zu-top .zu-top-search input{flex:1;min-width:0;max-width:400px;height:26px;box-sizing:border-box;border:1px solid rgba(255,255,255,.9);border-radius:13px;padding:0 12px;font-size:13px;line-height:24px;background:#fff;color:#333;outline:none;transition:border-color .15s,box-shadow .15s;float:none;margin:0}',
+      '.zu-top .zu-top-search input::placeholder{color:#9aa7b4}',
+      '.zu-top .zu-top-search input:focus{border-color:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.45)}',
+      '.zu-top .zh-top-actions{flex:none;margin-left:auto;display:flex;align-items:center;gap:14px;font-size:13px}',
+      '.zh-top-exit{color:rgba(255,255,255,.9)!important;text-decoration:none}',
+      '.zh-top-exit:hover{color:#fff!important;text-decoration:underline}',
+      '@media (max-width:900px){.zu-top .zu-top-search{display:none!important}.zu-top .zh-top-row{gap:12px}.zu-top .zg-wrap{padding:0 14px!important}}',
+      '@media (max-width:430px){.zu-top .zu-top-nav{display:none!important}}',
+      /* 页脚 */
+      '#zh-footer{overflow-x:hidden;clear:both;text-align:center;color:#999;font-size:12px;padding:28px 0;border-top:1px solid #eee}',
+      '#zh-footer .content,#zh-footer .zg-wrap{max-width:960px;margin:0 auto;padding:0 16px;box-sizing:border-box}',
+      '#zh-footer a{color:#698ebf;text-decoration:none}',
+      '#zh-footer a:hover{color:#0e6eb8}',
+      '.zu-top .zg-wrap,.zu-top .content{width:auto!important;max-width:960px!important;margin:0 auto!important;padding:0 16px;box-sizing:border-box!important}',
       '@media (min-width:901px){',
         '.zu-main.zg-wrap{width:960px!important;max-width:100%!important;margin:0 auto!important;padding:20px 0 50px;box-sizing:border-box}',
         '.zu-main-content{float:left;width:calc(100% - 306px);max-width:640px}',
         '.zu-main-sidebar{float:right;width:290px;display:block!important;position:sticky;top:66px}',
-        '.zu-top .zg-wrap{width:960px!important;max-width:100%!important}',
+        '.zu-top .zg-wrap{width:960px!important;max-width:100%!important;padding:0!important}',
       '}',
       '@media (max-width:900px){',
         '.zu-main.zg-wrap{width:auto!important;margin:0!important;padding:12px 14px 40px}',
@@ -1298,12 +1394,7 @@
         '.zu-main-content-inner{width:auto!important}',
         '.zu-main-sidebar{display:none!important}',
         '.zu-top .zg-wrap{width:auto!important}',
-        /* 旧版页头是定宽设计：窄屏下搜索框/导航会浮到第二、三行，但 .zu-top 高度仍是 46px，
-           溢出的部分会被 .zu-main 的 clear:both 算成额外高度，页头一补进来正文就往下跳一大块。
-           阅读器自己的窄屏布局用不到站内搜索，直接隐藏，页头稳定在 46px。 */
-        '.zu-top .zu-top-search{display:none!important}',
       '}',
-      '@media (max-width:430px){.zu-top .zu-top-nav{display:none!important}}',
       '.zu-question-big-title{font-size:18px;font-weight:700;margin:0 0 14px;line-height:1.5;color:#222}',
       '.answers-filter{font-size:13px;color:#999;overflow:hidden}',
       '.answers-filter .answers-count{float:left}',
@@ -1402,7 +1493,8 @@
       '.zh-video-hint{position:absolute;left:0;right:0;bottom:-26px;text-align:center;color:#bbb;font-size:12px}'
     ].join('');
 
-    // 主站 CSS 加载失败时补一份结构样式
+    // 主站 CSS 内联失败（z.css 换了文件名、网络断了）时的三层兜底：
+    // 外链同一地址 → 补 BASE_CSS → 后台用 /log 学一次当前文件名并换过去
     function ensureBaseCss() {
       var link = document.querySelector('link[data-zh-css]');
       if (!link) return;
@@ -1418,13 +1510,16 @@
       link.addEventListener('error', function () {
         link.setAttribute('data-zh-css-failed', '1');
         inject();
+        healCssUrl(link);   // 换到 /log 报的当前文件名，这次访问就能恢复
       });
       setTimeout(function () {
-        try { if (link.sheet === null) inject(); } catch (e) {}
+        try {
+          if (link.sheet === null) { inject(); healCssUrl(link); }
+        } catch (e) {}
       }, 3000);
     }
 
-    // ---------- 16. 页面骨架 ----------
+    // ---------- 16. 整页组装 ----------
     // 等主站 CSS 文本（骨架阶段就开始拉了，通常早就好了）：内联进页面，首屏一次成型。
     // 拿不到再用外链兜底，最多等 1s。
     var mainCss = '';
@@ -1436,9 +1531,9 @@
       bootCssTextP = null;   // 已经进到页面字符串里了，别在全局再留一份 290KB
       if (location.pathname !== startPath) return false;
     }
-    // 外壳晚到就用等高占位（实测 .zu-top 就是 46px），补进来时正文不会被顶下去
-    var shellTop = (shell && shell.top) || '<div class="zh-shell-top" id="zh-shell-top"></div>';
-    var shellFooter = (shell && shell.footer) || '<div id="zh-shell-footer"></div>';
+    // 主站 CSS 内联拿不到就退回外链（不再有 /log 帮忙纠正文件名，所以优先用上次学到的地址）
+    var cssUrl = bootCssUrl || readLearnedCssUrl() || CSS_URL;
+    // 页头/页脚内置，跟着整页一起出现：骨架阶段不画页头，换页后一次性成型，没有后补和位移
     var page =
       '<!DOCTYPE html><html lang="zh-CN" class="no-touchevents"><head>' +
       '<meta charset="utf-8">' +
@@ -1454,7 +1549,7 @@
         : '<link rel="stylesheet" href="' + esc(cssUrl) + '" data-zh-css>') +
       '<style>' + extraCss + '</style></head>' +
       '<body class="zhi">' +
-        shellTop +
+        SHELL_TOP +
         '<div class="zg-wrap zu-main clearfix">' +
           '<div class="zu-main-content"><div class="zu-main-content-inner">' +
             '<div class="zh-question-head">' +
@@ -1481,7 +1576,7 @@
             '</div>' +
           '</div>' +
         '</div>' +
-        shellFooter +
+        SHELL_FOOTER +
       '</body></html>';
 
     // ---------- 17. 替换整页 ----------
@@ -1530,66 +1625,26 @@
       } catch (e) {}
     }
 
-    // 把一整段 HTML 拆成节点，原位替换掉占位元素（保持 .zu-top 直接挂在 body 下）
-    function replaceSlot(slot, html) {
-      var holder = document.createElement('div');
-      holder.innerHTML = html;   // 已在 parseOldShell 里剥掉 script
-      var frag = document.createDocumentFragment();
-      while (holder.firstChild) frag.appendChild(holder.firstChild);
-      if (slot.parentNode) slot.parentNode.replaceChild(frag, slot);
-    }
-
-    // 外壳（页头/页脚）后补：晚到就填占位，失败就把占位撤掉，绝不影响正文
-    function applyShell(s) {
-      if (location.pathname !== startPath) return;
-
-      var cssLink = document.querySelector('link[data-zh-css]');
-      // 只有兜底常量真的加载失败（换了 CSS 文件名）才换地址；地址换 host 会白下一遍
-      if (cssLink && s && s.css && cssLink.getAttribute('data-zh-css-failed') &&
-          !sameCssPath(s.css, cssLink.getAttribute('href'))) {
-        cssLink.setAttribute('href', s.css);
-      }
-      if (s && s.title && !first.title) document.title = s.title + ' - 知乎';
-
-      var topSlot = document.getElementById('zh-shell-top');
-      if (topSlot) {
-        if (s && s.top) replaceSlot(topSlot, s.top);
-        else if (topSlot.parentNode) topSlot.parentNode.removeChild(topSlot);
-      }
-      var footSlot = document.getElementById('zh-shell-footer');
-      if (footSlot) {
-        if (s && s.footer) replaceSlot(footSlot, s.footer);
-        else if (footSlot.parentNode) footSlot.parentNode.removeChild(footSlot);
-      }
-    }
-
-    // /log 给的多半是 static.zhihu.com 绝对地址，兜底常量是站内相对地址：同一份 CSS 就别换了，
-    // 换个 host 会白下载第二遍（冷启动实测多 54KB）
-    function sameCssPath(a, b) {
-      try {
-        return new URL(a, location.href).pathname === new URL(b, location.href).pathname;
-      } catch (e) {
-        return a === b;
-      }
-    }
-
     fixImages(document);
     buildNav();
-    observeAnswers();   // 首屏 HTML 已按当前排序生成，不用再 sortAnswers() 挪一遍 DOM
+    observeAnswers(false);   // 首屏 HTML 已按当前排序生成，不用再 sortAnswers() 挪一遍 DOM；也不用量位置
     ensureBaseCss();
     bindEvents();
     if (reachedEnd) updateMoreButtons('end');
 
-    // 首屏已经出来了，外壳才回来也没关系：补进占位区
-    if (!shell) logP.then(applyShell);
-
-    // 评论数不挡首屏：页面上先显示“查看评论”，数字回来了再补
-    fillCommentCounts(qid, 0, loadedAnswers.length).then(function (counts) {
-      for (var i = 0; i < loadedAnswers.length; i++) {
-        var key = String(loadedAnswers[i].id);
-        if (loadedAnswers[i].comment_count == null && counts[key] != null) loadedAnswers[i].comment_count = counts[key];
-      }
-    }, function () {});
+    // 评论数不挡首屏：页面上先显示“查看评论”，数字回来了再补。
+    // 这条请求延到浏览器空闲再发：首屏图片刚开始下，别在这个点上抢连接。
+    var whenIdle = window.requestIdleCallback
+      ? function (fn) { window.requestIdleCallback(fn, { timeout: 2000 }); }
+      : function (fn) { setTimeout(fn, 300); };
+    whenIdle(function () {
+      fillCommentCounts(qid, 0, loadedAnswers.length).then(function (counts) {
+        for (var i = 0; i < loadedAnswers.length; i++) {
+          var key = String(loadedAnswers[i].id);
+          if (loadedAnswers[i].comment_count == null && counts[key] != null) loadedAnswers[i].comment_count = counts[key];
+        }
+      }, function () {});
+    });
 
     // 从 /answer/<id> 永久链接进来时定位到那条回答
     var wantAid = (location.pathname.match(/\/answer\/(\d+)/) || [])[1];
@@ -2148,10 +2203,12 @@
   function startReader() {
     if (busy || converted) return;
     busy = true;
+    var qid = (location.pathname.match(/question\/(\d+)/) || [])[1];
     loadBootCss();   // 和回答并发拉，别等页面要写了才去拿
+    var pre = qid ? prefetchFirstPage(qid) : null;   // 请求先出门，再写骨架
     writeBootSkeleton();
 
-    zhOldReader().then(function (ok) {
+    zhOldReader(pre).then(function (ok) {
       busy = false;
       if (ok) { converted = true; return; }
       // 用户在转换途中跳走了，或者 zhOldReader 自己已经渲染了错误页
