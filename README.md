@@ -16,9 +16,10 @@
 | 版本号 | 3.0.x | 3.1.x |
 | 安装地址 | [dist 分支](https://raw.githubusercontent.com/n9isw274rt/zhihu-old-reader/dist/zhihu-old-reader.user.js) | [dist-nav 分支](https://raw.githubusercontent.com/n9isw274rt/zhihu-old-reader/dist-nav/zhihu-old-reader.user.js) |
 
-![自建导航条版界面](doc/img/question-page.png)
-
-<sub>上图是「自建导航条版」的界面（本分支是原版页头版：页头与知乎旧版完全一致，且带你自己的头像和消息入口）。</sub>
+| 原版页头版（本分支） | 自建导航条版（`builtin-nav` 分支） |
+| :---: | :---: |
+| ![原版页头版界面](doc/img/nav-log.png) | ![自建导航条版界面](doc/img/nav-builtin.png) |
+| 抓知乎旧版的真实页头，和你平时看到的旧版知乎一模一样（截图里的头像打码了） | 脚本自带的 2014 蓝色导航条，省掉一次 `/log` 请求，页头跟正文同时出现 |
 
 想保留和知乎旧版一模一样的页头 → 选**原版页头版**；
 不介意页头是脚本自己画的、想要更快更省一次请求 → 选**自建导航条版**。
