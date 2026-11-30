@@ -1,8 +1,8 @@
 // ==UserScript==
-// @name         知乎旧版阅读器
+// @name         知乎旧版阅读器 · 自建导航条版
 // @namespace    https://github.com/n9isw274rt/zhihu-old-reader
 // @version      3.1.0
-// @description  知乎旧版界面：问题页打开即接管，不再加载原站页面（?zh_raw=1 看原页）；含图片放大、楼中楼、评论分页、排序、竖排阅读导航、视频弹层
+// @description  知乎旧版界面（自建导航条版）：问题页打开即接管，不再加载原站页面（?zh_raw=1 看原页）；顶栏为脚本自带的 2014 蓝色导航条；含图片放大、楼中楼、评论分页、排序、竖排阅读导航、视频弹层
 // @author       n9isw274rt
 // @match        https://www.zhihu.com/
 // @match        https://www.zhihu.com/question/*
@@ -11,8 +11,8 @@
 // @grant        none
 // @homepageURL  https://github.com/n9isw274rt/zhihu-old-reader
 // @supportURL   https://github.com/n9isw274rt/zhihu-old-reader/issues
-// @updateURL    https://raw.githubusercontent.com/n9isw274rt/zhihu-old-reader/dist/zhihu-old-reader.user.js
-// @downloadURL  https://raw.githubusercontent.com/n9isw274rt/zhihu-old-reader/dist/zhihu-old-reader.user.js
+// @updateURL    https://raw.githubusercontent.com/n9isw274rt/zhihu-old-reader/dist-nav/zhihu-old-reader.user.js
+// @downloadURL  https://raw.githubusercontent.com/n9isw274rt/zhihu-old-reader/dist-nav/zhihu-old-reader.user.js
 // ==/UserScript==
 
 (function () {

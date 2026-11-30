@@ -1,15 +1,36 @@
 # 知乎旧版阅读器
 
-把知乎问题页换回旧版的直排阅读界面：打开问题就能一直往下读，不用挨个点「展开」，也不会被推荐流打断。顶部还是那条熟悉的蓝色导航条。
+把知乎问题页换回旧版的直排阅读界面：打开问题就能一直往下读，不用挨个点「展开」，也不会被推荐流打断。顶部是自带的 2014 蓝色导航条。
 
 ![旧版问题页界面](doc/img/question-page.png)
+
+> 这张截图来自「自建导航条」版。
+
+## 两个版本，按需选一个
+
+功能完全一样（直排阅读、评论、图片放大、排序、阅读导航…），**只有页面顶部的导航条不同**。
+两个版本是两个独立的油猴脚本（脚本名不同），装哪个都不会被另一个覆盖：
+
+|  | 原版页头版 | **自建导航条版**（本分支） |
+| --- | --- | --- |
+| 页面顶部 | 抓知乎旧版的真实页头：和原站一模一样，含登录态头像、消息入口 | 脚本自带：顶蓝底 `#0e6eb8` + 白字，接近 2014 年旧版，但不含登录信息 |
+| 额外请求 | 每次访问多一次 `/question/<id>/log`（实测 0.6~0.8s） | 没有 |
+| 页头出现时机 | 正文先出，页头约 0.3~0.7s 后才补上 | 跟正文同时出现，整页一次性换页 |
+| 首屏开销 | 基准 | 拿到数据后的同步开销比原版页头版少约 15~30ms |
+| 版本号 | 3.0.x | 3.1.x |
+| 安装地址 | [dist 分支](https://raw.githubusercontent.com/n9isw274rt/zhihu-old-reader/dist/zhihu-old-reader.user.js) | [dist-nav 分支](https://raw.githubusercontent.com/n9isw274rt/zhihu-old-reader/dist-nav/zhihu-old-reader.user.js) |
+
+只想装一个、无所谓页头长什么样 → 选**自建导航条版**（更快、少一次请求）；
+想保留和知乎旧版一模一样的页头（带自己的头像和消息入口）→ 选**原版页头版**。
+
+> 换版本时先把旧的那个在 Tampermonkey 里删掉，别让两个同时生效。
 
 ## 安装
 
 1. 浏览器先装 [Tampermonkey](https://www.tampermonkey.net/)（油猴）扩展；
-2. 点这里安装脚本：
+2. 点这里安装**自建导航条版**：
 
-   **https://raw.githubusercontent.com/n9isw274rt/zhihu-old-reader/dist/zhihu-old-reader.user.js**
+   **https://raw.githubusercontent.com/n9isw274rt/zhihu-old-reader/dist-nav/zhihu-old-reader.user.js**
 
 3. 在 Tampermonkey 的安装页点「安装」。
 
@@ -54,8 +75,11 @@
 **为什么只有问题页和首页？**
 旧版阅读只对这两类页面有意义；其他页面（如盐选、直播等）脚本不会干涉。
 
+**这个版本和另一个版本能同时装吗？**
+不建议。两者脚本名不同、不会互相覆盖，但会在同一个页面上同时生效，行为不可预期。换版本时先删掉旧的。
+
 **知乎改版后不能用了？**
-脚本依赖知乎当前的页面结构，改版后可能需要更新。可以到 [Issues](https://github.com/n9isw274rt/zhihu-old-reader/issues) 反馈。
+脚本依赖知乎当前的页面结构，改版后可能需要更新。可以到 [Issues](https://github.com/n9isw274rt/zhihu-old-reader/issues) 反馈，并说明用的是哪个版本。
 
 ## 反馈
 

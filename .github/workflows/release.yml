@@ -1,4 +1,7 @@
-name: release
+name: release-builtin-nav
+
+# 本分支是「自建导航条」版，产物发布到 dist-nav 分支，
+# 与 main 分支（原版页头，发布到 dist）互不影响。
 
 on:
   push:
@@ -6,14 +9,14 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '版本号（不带 v），例如 3.0.2'
+        description: '版本号（不带 v），例如 3.1.0'
         required: true
 
 permissions:
   contents: write
 
 concurrency:
-  group: release
+  group: release-builtin-nav
   cancel-in-progress: false
 
 jobs:
@@ -34,14 +37,14 @@ jobs:
             node scripts/build.mjs
           fi
 
-      - name: 发布到 dist 分支
+      - name: 发布到 dist-nav 分支
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_branch: dist
+          publish_branch: dist-nav
           publish_dir: ./dist
           force_orphan: true
-          commit_message: 'build: ${{ github.ref_name }}'
+          commit_message: 'build: builtin-nav ${{ github.ref_name }}'
           user_name: 'github-actions[bot]'
           user_email: '41898282+github-actions[bot]@users.noreply.github.com'
 
@@ -51,8 +54,10 @@ jobs:
         with:
           files: dist/*.user.js
           body: |
-            安装地址（Tampermonkey 会从这里检查更新）：
+            自建导航条版（本分支）安装地址（Tampermonkey 会从这里检查更新）：
 
             ```
-            https://raw.githubusercontent.com/${{ github.repository }}/dist/zhihu-old-reader.user.js
+            https://raw.githubusercontent.com/${{ github.repository }}/dist-nav/zhihu-old-reader.user.js
             ```
+
+            原版页头版在 main 分支，安装地址见仓库 README。

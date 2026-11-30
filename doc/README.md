@@ -1,5 +1,16 @@
 # 文档索引
 
+> 本仓库有两条产品线，**同一份源码，只有页头来源不同**：
+>
+> | 分支 | 版本 | 页头 | 发布到 | 脚本名 |
+> | --- | --- | --- | --- | --- |
+> | `main` | 3.0.x | 抓 `/question/<id>/log` 的真实旧版页头 | `dist` 分支 | `知乎旧版阅读器` |
+> | `builtin-nav`（本分支） | 3.1.x | 脚本自带的 2014 蓝色导航条 | `dist-nav` 分支 | `知乎旧版阅读器 · 自建导航条版` |
+>
+> 两条线的功能代码一致，差异集中在 `SHELL_TOP` / `SHELL_FOOTER`、`healCssUrl()` 与页头相关 CSS。
+> `builtin-nav` 额外带了 3.0.4 的首屏优化（`prefetchFirstPage` / `observeAnswers(false)` /
+> 评论数延到空闲）。发版时注意：tag 打在哪个分支，就只有那个分支的 workflow 会把产物推到它自己的 dist 分支。
+
 | 文档 | 内容 |
 | --- | --- |
 | [architecture.md](architecture.md) | 整体架构、问题页/主页流程、关键设计取舍、代码地图 |
