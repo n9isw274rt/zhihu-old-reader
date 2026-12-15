@@ -3,6 +3,7 @@ name: test
 # 发布前门禁：push / PR 都跑 jsdom 回归与构建，不再等打 tag 才发现坏。
 on:
   push:
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
