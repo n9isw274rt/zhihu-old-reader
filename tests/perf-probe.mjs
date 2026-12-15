@@ -11,7 +11,7 @@ const settle = Number((argv.find((a) => a.startsWith('--settle=')) || '--settle=
 const url = 'https://www.zhihu.com/question/2094346656363952002';
 const src = fs.readFileSync(scriptPath, 'utf8');
 
-const c = await connect(9222, /zhihu\.com/);
+const c = await connect(Number(process.env.ZH_CDP_PORT) || 9222, /zhihu\.com/);
 await c.send('Page.enable');
 await c.send('Runtime.enable');
 await c.send('Network.enable');

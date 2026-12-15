@@ -10,6 +10,7 @@
  *   node scripts/build.mjs --version 3.0.2
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,6 +32,11 @@ const arg = (name) => {
 
 let src = readFileSync(SRC, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
 if (!src.startsWith('// ==UserScript==')) fail('v3.js 第一行必须是 // ==UserScript==');
+try {
+  execFileSync(process.execPath, ['--check', SRC], { stdio: 'pipe' });
+} catch (e) {
+  fail('v3.js 语法检查未通过：\n' + String(e.stderr || e.message).trim());
+}
 
 const headerVersion = /^\/\/ @version\s+(\S+)/m.exec(src)?.[1];
 let version = arg('version')

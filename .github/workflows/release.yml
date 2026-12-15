@@ -22,14 +22,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: pnpm/action-setup@v4
+
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 回归测试
+        run: pnpm test
 
       - name: 构建 + 校验
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
         run: |
-          if [ -n "${{ inputs.version }}" ]; then
-            node scripts/build.mjs --version "${{ inputs.version }}"
+          if [ -n "$INPUT_VERSION" ]; then
+            node scripts/build.mjs --version "$INPUT_VERSION"
           else
             node scripts/build.mjs
           fi

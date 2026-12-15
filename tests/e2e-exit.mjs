@@ -4,7 +4,7 @@ import { connect, evaluate } from './cdp.mjs';
 import fs from 'node:fs';
 
 const SRC = process.argv[2] || './v3.js';
-const PORT = 9444;
+const PORT = Number(process.env.ZH_CDP_PORT) || 9444;
 const src = fs.readFileSync(SRC, 'utf8');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
