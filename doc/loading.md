@@ -81,5 +81,5 @@ node tests/perf-probe.mjs ./v3.js --nocache --settle=2000 opt-cold
 
 - 对比必须用同一份账号/网络环境；`/log` 和回答接口的抖动比优化本身还大。
 - 暖缓存测试前清掉 `static.zhihu.com` 的 CSS 缓存，否则冷/暖会混在一起。
-- 如果改了 `CSS_URL`、占位高度或排序逻辑，重跑 `npm test` 和一轮冷/暖测量。
+- 如果改了 `CSS_URL`、占位高度或排序逻辑，重跑 `pnpm test` 和一轮冷/暖测量。
 - 已知不可优化：导航 TTFB（600~1000ms）、回答接口（250~310ms）、20 条回答的 HTML 解析（一次性）。

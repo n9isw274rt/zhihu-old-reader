@@ -4,6 +4,9 @@
 
 Tampermonkey 脚本，`@run-at document-start` 在知乎问题页最早时机把文档换成自己的骨架，再用接口数据重建一个 2014 年风格的直排阅读页；首页默认不动，只提供一个手动入口。
 
+> 本文件描述 `main` 分支（原版页头版，3.0.x）。`builtin-nav` 分支（3.1.x）已改用内置页头并带有额外首屏优化，
+> 两分支源码已经分叉，差异与同步注意事项见 [README.md](README.md) 顶部。
+
 ## 入口与路由
 
 `boot()` 读 `location.pathname`：
@@ -71,15 +74,18 @@ document-start
 | 回答列表 | `/api/v4/questions/<qid>/answers?limit=20&offset=N&include=...` |
 | 评论数 | 同上，`include=data[*].comment_count`（单独一条） |
 | 根评论 | `/api/v4/answers/<aid>/root_comments?order_by=time&limit=20&offset=` |
-| 楼中楼 | `/api/v4/comments/<cid>/child_comments?order_by=time&limit=20&offset=` |
+| 楼中楼 | `/api/v4/comment_v5/comment/<cid>/child_comment?order_by=ts&limit=20&offset=<游标>`（下一页跟随 `paging.next`） |
 | 旧版外壳 | `/question/<qid>/log`（服务端渲染的 2014 页面） |
 | 首页信息流 | `/api/v3/feed/topstory/recommend?...&page_number=N` |
 | 热榜 | `/api/v3/feed/topstory/hot-lists/total?limit=15` |
 
-两个已踩过的坑：
+三个已踩过的坑：
 
 - `/answers` 的 `include` 里同时要 `voteup_count` 和 `comment_count`，后者会被吞掉，所以评论数另发一条只带 `comment_count` 的请求，按 id 并回内存和 DOM。
 - `root_comments` 的 `paging.totals` / `is_end` 不可信（实测 31 条根评论返回 `totals=1, is_end=true`），「还有更多」只能按「这一页是否满 20 条」判断。
+- 旧楼中楼接口 `/api/v4/comments/<cid>/child_comments` 会在 `data: []` 的同时返回真实的 `paging.totals`
+  和 `is_end: true`；知乎网页已改用 `comment_v5`，分页用 `paging.next` 里的游标串（不是数字 offset）。
+  这正是 v3.0.4 修复的「展开 N 条回复加载不出来」；详情见 [known-issues.md](known-issues.md)。
 
 ## 问题页内部状态
 
@@ -120,7 +126,7 @@ document-start
 | --- | --- |
 | 通用工具 | `fetchJSON` / `fetchText` / `safeContent` / `lazyContentImgs` / `fetchAnswerPage` / `fillCommentCounts` / `parseOldShell` |
 | 骨架 | `loadBootCss` / `writeBootSkeleton` / `renderBootError` |
-| 问题页主流程 | `zhOldReader`（内部：`fixImages` / `buildNav` / `observeAnswers` / `loadMore` / `sortAnswers` / `makeAnswerHtml` / `loadComments` / `expandReplies` / `applyShell`） |
+| 问题页主流程 | `zhOldReader`（内部：`fixImages` / `buildNav` / `observeAnswers` / `loadMore` / `sortAnswers` / `makeAnswerHtml` / `commentRow` / `loadComments` / `expandReplies` / `applyShell`） |
 | 入口 | `routeKind` / `exitOld` / `startReader` / `installLinkGuard` / `boot` |
 | 主页 | `zhOldHome` / `fromInitial` / `fromDom` / `fetchFeedPage` / `fetchHotList` / `loadHomeMore` |
 | 悬浮入口 | `ensureBtn` / `showBtn` / `busyBadge` / `startManual` |
@@ -132,4 +138,4 @@ document-start
 - 内联 `<style>` 依赖文档允许 inline style（当前知乎页面允许；若将来加 CSP 需改回外链）；
 - 旧版页头是定宽设计：`.zu-top` 高度固定 46px，但窄屏下搜索/导航的浮动会溢出。`.zu-main` 带 `clear:both`，会把溢出部分算成额外高度，导致页头补入时正文整体下跳。因此 `@media (max-width:900px)` 隐藏站内搜索，`≤430px` 再隐藏站内导航；改这块时务必保持页头实际高度仍是 46px（与占位一致）；
 - 页头有两种定位模式：`>1024px` 时 z.css 把 `.zu-top` 设为 `position:fixed`，并用 `body.zhi{padding-top:46px}` 预留高度；`≤1024px` 时是 `static`、body 无 padding。`zh-shell-top` 占位必须跟着切换——宽屏用 `position:fixed` 覆盖那块预留区域（不参与文档流），窄屏才用 46px 静态占位。否则宽屏下会多占 46px，页头补入时正文上跳；
-- `archive/` 里是一次性调试脚本，不入库，随时可删。
+- 2026-12-16 已删除 `archive/` 下一次性调试脚本；新的一次性实验留在仓库外，别把调试脚本提交进来。
