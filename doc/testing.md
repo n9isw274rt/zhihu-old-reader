@@ -56,7 +56,14 @@ node tests/bench-startup.mjs --scripts=v3.base.js,v3.js --runs=8 --instrument --
 需要 Node ≥ 22（`tests/cdp.mjs` 零依赖，只用内置 WebSocket/fetch）。
 `tests/cdp.mjs` 默认连 `9222` 端口，可用环境变量 `ZH_CDP_PORT` 覆盖（`tests/e2e-exit.mjs` 默认 9444，同样可覆盖）。
 
-1. 用独立 profile 拉起带调试端口的 Edge（不要动日常 profile 的窗口；细节见本机 `edge-cdp-debug` 技能）：
+1. 用独立 profile 拉起带调试端口的 Edge（不要动日常 profile 的窗口）：
+
+   ```powershell
+   msedge --remote-debugging-port=9222 --user-data-dir="$env:TEMP\edge-cdp-profile" --no-first-run https://www.zhihu.com/
+   ```
+
+   需要登录态时，可在该 profile 里手动登录；Edge ≤ 135 也可直接用日常 profile 开调试端口（更高版本
+   需复制 `Local State`、`Default/Network/Cookies`、`Default/Preferences` 到临时目录后再启动）。
    - 确认 `/json/version` 返回 200；
    - 确认 `/json/list` 里的知乎页面是登录态。
 2. 跑测量：

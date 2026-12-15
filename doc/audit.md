@@ -78,7 +78,7 @@
 - `v3.0.4` 构建成功：`dist/zhihu-old-reader.user.js`，105,339 B；无 BOM、首行元数据，`node --check` 通过。
 
 > 真机测试期间关闭了 Tampermonkey（`--disable-extensions`）以避免旧注入抢跑；用的是真实登录 profile 的 Cookie。
-> 未在 Tampermonkey 里替换已安装脚本，也未推送远程。
+> 审计当时未在 Tampermonkey 里替换已安装脚本；后续治理中已推送 `builtin-nav` 并发布 `v3.1.1`（`dist-nav` 与 GitHub Release）。
 
 ## 五、审计后已落地的治理与工程项
 
