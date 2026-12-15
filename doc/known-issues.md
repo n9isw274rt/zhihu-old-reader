@@ -4,6 +4,15 @@
 
 ## 已修
 
+### 3.1.1：楼中楼「展开 N 条回复」加载不出内容
+
+- **原因**：旧接口 `/api/v4/comments/<cid>/child_comments` 在 `child_comment_count > 0` 时仍返回 `data: []`，
+  而 `paging.totals` 仍是真实数量、`is_end` 还是 `true`；旧代码把「空数组 + totals 有值」当成「还有更多」，
+  于是一直显示「展开更多回复（还有 N 条）」却加载不出任何内容。
+- **修法**：改用 `/api/v4/comment_v5/comment/<cid>/child_comment?order_by=ts&limit=20&offset=`，翻页跟随
+  `paging.next` 游标；`commentRow()` 兼容 v5 的 `author`/`like_count`/`reply_to_author`；空页提示失败并保留重试入口。
+- **回归**：`tests/repro-replies.mjs`。同一修复已于 2026-12-16 同步到 `main`（v3.0.4）。
+
 ### 3.1.0：页头/页脚不再抓 `/log`
 
 - **原问题**：`/question/<qid>/log`（2014 年的服务端页面，实测 630~750ms）只用来取页头、页脚、标题和 z.css 文件名。
@@ -35,11 +44,12 @@
 - **页面标题只有回答接口一个来源**：`data[*].question.title` 要是被知乎从 include 里吞掉（历史上 `comment_count` 被吞过），
   标题会退化成「知乎问题」。
 - **`@version` 只能升不能降**：Tampermonkey 不降级，回滚只能发更高版本。
+- **楼中楼必须走 `comment_v5` + `paging.next` 游标**：旧 `child_comments` 接口的 `data: []` 不代表没有回复，
+  `paging.totals` / `is_end` 也不能单独当依据。
 
 ## 可选优化（做不做都行）
 
 - 旧版主页点卡片时**就地接管**（`history.pushState` + 直接 `document.write` 阅读页），省掉整段导航 TTFB（实测 600~1000ms）。
   代价：返回键要重新加载旧版主页、主页的 `setInterval` 要清掉。详见 `loading.md` 最后一节。
 - `navGo()` 尊重 `prefers-reduced-motion`，命中时用 `behavior:'auto'` 代替平滑滚动。
-- CI 增加 `push/PR` 触发的 `npm test`（现在 tag 只 build 不跑测试）。
-- `archive/` 下的历史调试脚本确认无用后可整目录删除。
+- 把 `builtin-nav` 的首屏优化与页头差异收敛成构建开关，两条发布线从同一份源码产出。

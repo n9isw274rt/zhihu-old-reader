@@ -85,4 +85,4 @@
 ## 反馈
 
 - 问题反馈：https://github.com/n9isw274rt/zhihu-old-reader/issues
-- 想自己改或看实现：[开发文档](doc/README.md)
+- 想自己改或看实现：[开发文档](doc/README.md) · [审计记录](doc/audit.md)

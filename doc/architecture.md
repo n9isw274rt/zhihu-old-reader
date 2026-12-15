@@ -77,15 +77,18 @@ document-start
 | 回答列表 | `/api/v4/questions/<qid>/answers?limit=20&offset=N&include=...` |
 | 评论数 | 同上，`include=data[*].comment_count`（单独一条） |
 | 根评论 | `/api/v4/answers/<aid>/root_comments?order_by=time&limit=20&offset=` |
-| 楼中楼 | `/api/v4/comments/<cid>/child_comments?order_by=time&limit=20&offset=` |
+| 楼中楼 | `/api/v4/comment_v5/comment/<cid>/child_comment?order_by=ts&limit=20&offset=<游标>`（下一页跟随 `paging.next`） |
 | 旧版外壳 `/log` | `/question/<qid>/log` —— **只在 z.css 地址失效时**用来学当前文件名，平时不请求 |
 | 首页信息流 | `/api/v3/feed/topstory/recommend?...&page_number=N` |
 | 热榜 | `/api/v3/feed/topstory/hot-lists/total?limit=15` |
 
-两个已踩过的坑：
+三个已踩过的坑：
 
 - `/answers` 的 `include` 里同时要 `voteup_count` 和 `comment_count`，后者会被吞掉，所以评论数另发一条只带 `comment_count` 的请求，按 id 并回内存和 DOM。
 - `root_comments` 的 `paging.totals` / `is_end` 不可信（实测 31 条根评论返回 `totals=1, is_end=true`），「还有更多」只能按「这一页是否满 20 条」判断。
+- 旧楼中楼接口 `/api/v4/comments/<cid>/child_comments` 会在 `data: []` 的同时返回真实的 `paging.totals`
+  和 `is_end: true`；知乎网页已改用 `comment_v5`，分页用 `paging.next` 里的游标串（不是数字 offset）。
+  这是 v3.1.1 修复的「展开 N 条回复加载不出来」，详情见 [known-issues.md](known-issues.md)。
 
 ## 问题页内部状态
 
@@ -145,4 +148,4 @@ document-start
   并依赖「extraCss 在 z.css 之后」这个顺序压过它 —— 别把内联 `<style>` 的顺序调反；
 - 定位模式仍然交给 z.css：`>1024px` 是 `position:fixed` + `body.zhi` padding，`≤1024px` 是静态；
   我们只覆盖高度/内边距/内部布局，不覆盖 position；
-- `archive/` 里是一次性调试脚本，不入库，随时可删。
+- 2026-12-16 已删除 `archive/` 下一次性调试脚本；新的一次性实验留在仓库外，别把调试脚本提交进来。

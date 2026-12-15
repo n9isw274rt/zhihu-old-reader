@@ -26,8 +26,8 @@
 # 1. 改 v3.js 里的 @version（例如 3.1.0），更新 README/doc（如有必要）
 # 2. 本地校验
 pnpm install
-npm test
-npm run build -- --version 3.1.0     # 会检查元数据、BOM、@version
+pnpm test
+pnpm run build -- --version 3.1.0     # 会检查 JS 语法、元数据、BOM、@version
 # 3. 提交源码（注意在哪个分支）
 git add v3.js README.md doc tests package.json pnpm-lock.yaml .gitignore .github
 git commit -m "feat: 页头内置 + 文档整理 (v3.1.0)"
@@ -38,11 +38,14 @@ git tag v3.1.0
 git push origin v3.1.0
 ```
 
-CI（`.github/workflows/release.yml`）在 tag push 时：
+`.github/workflows/test.yml` 在每次 push / PR 时跑 `pnpm test` 和构建，作为发布前门禁。
 
-1. `node scripts/build.mjs` 构建，tag 名去掉 `v` 作为版本；
-2. 用 `peaceiris/actions-gh-pages` 把 `dist/` 强制推成该分支配置的 dist 分支（orphan）；
-3. 打一个 GitHub Release，附上 `.user.js` 和安装地址。
+CI（`.github/workflows/release.yml`）在 tag push / workflow_dispatch 时：
+
+1. 安装依赖并跑 `pnpm test`（测试不过不发布）；
+2. `node scripts/build.mjs` 构建，tag 名去掉 `v` 作为版本；
+3. 用 `peaceiris/actions-gh-pages` 把 `dist/` 强制推成该分支配置的 dist 分支（orphan）；
+4. 打一个 GitHub Release，附上 `.user.js` 和安装地址。
 
 ## 发布后验证
 
@@ -61,9 +64,10 @@ CI（`.github/workflows/release.yml`）在 tag push 时：
 
 ## 发版前 checklist
 
-- [ ] `npm test` 全 PASS（SKIP 项是真机验收项）
-- [ ] `npm run build -- --version X.Y.Z` 成功，产物无 BOM、第一行是元数据
+- [ ] `pnpm test` 全 PASS（SKIP 项是真机验收项）
+- [ ] `pnpm run build -- --version X.Y.Z` 成功，产物无 BOM、第一行是元数据
 - [ ] 真机冷/暖各跑一轮 `tests/perf-probe.mjs`，确认首屏没有明显退化
 - [ ] 手动验收清单关键项通过
 - [ ] `@version` 与 tag 一致，`@name` / `@namespace` 未改
 - [ ] `doc/`、README 与实际行为一致（尤其 `CSS_URL`、占位高度等常量）
+- [ ] 如果修的是功能代码：确认 `main` 分支是否需要同步（两分支已分叉）
