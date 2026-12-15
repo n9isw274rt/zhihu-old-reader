@@ -1,5 +1,6 @@
 // 最小 CDP 客户端：Node >= 22，零依赖
-export async function connect(port = 9222, match = /./) {
+// 端口默认 9222，可用环境变量 ZH_CDP_PORT 覆盖（本机 9222 被其他程序占用时）。
+export async function connect(port = Number(process.env.ZH_CDP_PORT) || 9222, match = /./) {
   const list = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
   const page = list.find(t => t.type === 'page' && match.test(t.url)) || list.find(t => t.type === 'page');
   if (!page) throw new Error('no page target');

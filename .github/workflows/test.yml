@@ -1,0 +1,37 @@
+name: test
+
+# 发布前门禁：push / PR 都跑 jsdom 回归与构建，不再等打 tag 才发现坏。
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: jsdom 回归
+        run: pnpm test
+
+      - name: 构建产物
+        run: pnpm run build
