@@ -60,7 +60,6 @@ await c.send('Page.addScriptToEvaluateOnNewDocument', { source: src });
 const setContent = async (html, url) => {
   await c.send('Page.navigate', { url: 'about:blank' });
   await sleep(300);
-  const doc = {};
   const { frameTree } = await c.send('Page.getFrameTree');
   await c.send('Page.setDocumentContent', { frameId: frameTree.frame.id, html });
   await c.send('Runtime.evaluate', { expression: `history.replaceState({}, '', ${JSON.stringify(url)})` });

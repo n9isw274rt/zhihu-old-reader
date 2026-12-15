@@ -160,7 +160,6 @@ c.close();
 server.kill();
 
 const med = (xs) => { const a = xs.filter((x) => x != null && !isNaN(x)).sort((p, q) => p - q); return a.length ? +a[Math.floor(a.length / 2)].toFixed(1) : null; };
-const spread = (xs) => { const a = xs.filter((x) => x != null).sort((p, q) => p - q); return a.length ? [a[0], a[a.length - 1]] : null; };
 
 const report = scripts.map((s, k) => {
   const r = results[k];

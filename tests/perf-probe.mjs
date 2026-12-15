@@ -93,7 +93,7 @@ for (let i = 0; i < 600; i++) {
   if (seen.ans20 != null && (seen.shell != null || !o.shellSlot)) break;
 }
 
-await new Promise((r) => setTimeout(r, 800));
+await new Promise((r) => setTimeout(r, settle));
 
 const perf = await evaluate(c, `JSON.stringify({
   paint: performance.getEntriesByType('paint').map(p => ({ n: p.name, t: Math.round(p.startTime) })),

@@ -31,8 +31,6 @@ const src = INJECT + raw;
 const results = [];
 const check = (name, cond, extra) => results.push([cond ? 'PASS' : 'FAIL', name, cond ? '' : (extra || '')]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const probeRe = /#zh_probe=(\d+)$/;
-
 function makeDom(html, url) {
   const dom = new JSDOM(html, { url, runScripts: 'dangerously', pretendToBeVisual: true });
   dom.window.scrollTo = () => {};
