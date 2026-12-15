@@ -2272,7 +2272,7 @@
       var u;
       try { u = new URL(a.href, location.href); } catch (e) { return; }
       if (u.origin !== location.origin) return;
-      if (!/^\/(?:question\/\d+|answer\/\d+)(?:[\/?#]|$)/.test(u.pathname)) return;
+      if (!/^\/(?:question\/\d+|answer\/\d+)(?:[/?#]|$)/.test(u.pathname)) return;
       ev.preventDefault();
       ev.stopPropagation();
       location.href = u.href;
