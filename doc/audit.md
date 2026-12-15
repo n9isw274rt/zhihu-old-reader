@@ -9,6 +9,9 @@
 - 结论：主流程与代码可用，**最大的流程风险是发布链路没有测试门禁**；**最大的功能问题是楼中楼旧接口已失效**。
   本轮修掉 2 个高优先级流程问题、1 个高优先级功能问题，并做了目录/文档清理；剩余建议见第四节。
 
+> 审计后的治理决定（2026-12-16）：`builtin-nav` 设为仓库默认分支与唯一主力方向，`main` 冻结为旧版页头遗留分支；
+> 默认分支启用分支保护（必须走 PR、必需 `test` 检查、线性历史）。具体流程见 [CONTRIBUTING.md](../CONTRIBUTING.md)。
+
 ## 一、开发流程问题
 
 | # | 级别 | 问题 | 证据 | 处理 |
@@ -21,10 +24,10 @@
 | F6 | 中 | 两条发布线已分叉，文档却说「同一份源码，只有页头来源不同」 | `git diff --stat main builtin-nav`：`v3.js` 约 330 行差异（审计时 335 行）；`builtin-nav` 多出首屏优化、去掉 `/log` 外壳 | **已修文档 + 已同步楼中楼修复到 `builtin-nav`**；彻底收敛成构建开关是后续建议 |
 | F7 | 中 | 修复没有对应回归测试；原来只有 2 个 jsdom 回归，评论/楼中楼无覆盖 | `package.json` 的 `test` 原为 2 个脚本 | **已修**：新增 `tests/repro-replies.mjs` 并加入 `test` |
 | F8 | 中 | 真机测试靠手工准备 Edge，CDP 端口写死（默认 9222、e2e 用 9444），本机 9222 被 DSH Desktop 占用时跑不了 | `tests/cdp.mjs`、`tests/perf-probe.mjs`、`tests/e2e-exit.mjs` | **部分修**：支持 `ZH_CDP_PORT` 覆盖并写进文档；真机环境准备仍是手工步骤 |
-| F9 | 低 | GitHub Actions 用浮动大版本 tag，未钉 commit SHA | `actions/checkout@v4` 等 | 保留建议，供应链加固 |
-| F10 | 低 | 没有 LICENSE | GitHub license API 返回 404 | 保留建议：若要允许他人使用/修改，应补 LICENSE |
-| F11 | 低 | 没有 PR 模板 / 分支保护说明；历史提交直接进 `main` | 本地仓库无 `.github/PULL_REQUEST_TEMPLATE.md`；分支保护无法从本地确认 | 保留建议：在 GitHub 设置里开启 main 的分支保护，要求 `test` 必过 |
-| F12 | 低 | 版本重复发布只告警不失败 | `build.mjs` 的 `version === headerVersion` 分支 | 保留建议：CI 里可改成硬失败（本地仍允许覆盖构建） |
+| F9 | 低 | GitHub Actions 用浮动大版本 tag，未钉 commit SHA | `actions/checkout@v4` 等 | **已修（审计后）**：workflows 全部固定到 commit SHA，Dependabot 每周提更新 |
+| F10 | 低 | 没有 LICENSE | GitHub license API 返回 404 | **已修**：补 MIT `LICENSE` |
+| F11 | 低 | 没有 PR 模板 / 分支保护说明；历史提交直接进 `main` | 本地仓库无 `.github/PULL_REQUEST_TEMPLATE.md`；分支保护无法从本地确认 | **已修（审计后）**：PR/Issue 模板 + `CONTRIBUTING.md`；默认分支 `builtin-nav` 开启分支保护（必须走 PR、必需 `test`、线性历史） |
+| F12 | 低 | 版本重复发布只告警不失败 | `build.mjs` 的 `version === headerVersion` 分支 | **已修**：CI 强制 `@version` 与 tag/`--version` 一致，分支 push 不再把分支名当版本 |
 
 ## 二、规范 / 代码问题
 
@@ -77,13 +80,18 @@
 > 真机测试期间关闭了 Tampermonkey（`--disable-extensions`）以避免旧注入抢跑；用的是真实登录 profile 的 Cookie。
 > 未在 Tampermonkey 里替换已安装脚本，也未推送远程。
 
-## 五、后续建议（未做）
+## 五、审计后已落地的治理与工程项
 
-1. **收敛两条发布线**：把 `builtin-nav` 的页头/首屏优化做成构建开关，由同一份 `v3.js` 产出两个产物，
-   避免这次「修一个分支还得 cherry-pick」的情况（本次已把楼中楼修复同步到 `builtin-nav`）。
-2. **根评论迁到 `comment_v5`**：去掉「按页满不满猜分页」和不可信 totals 的旧逻辑，同时补空页保护。
-3. **补工程约束**：ESLint + Prettier（或 Biome）/ EditorConfig，CI 加 `lint`；再考虑拆模块。
-4. **补 LICENSE 与贡献说明**；视需要加 CHANGELOG。
-5. **GitHub Actions 钉 SHA**、开启 main 分支保护，把 `test` 设为必需检查。
-6. **清洗函数白名单化**（DOMPurify 或自写 allowlist）。
-7. 真机 E2E / 性能探针脚本化启动 Edge（或提供说明），纳入可选的定时任务，而不是每次手工准备。
+- `builtin-nav` 设为默认分支与唯一主力方向，`main` 冻结为遗留分支（不再双线维护）；
+- 默认分支启用分支保护：必须走 PR、必需 `test` 检查、线性历史、禁强推/删除，合并后自动删 head 分支；
+- 新增 `eslint.config.mjs` + `pnpm run lint` / `pnpm run verify`，CI 加静态检查；
+- 补 `LICENSE`（MIT）、`CONTRIBUTING.md`、`CHANGELOG.md`、`SECURITY.md`、PR/Issue 模板、`.editorconfig`、Dependabot；
+- GitHub Actions 全部钉 commit SHA；release 流程校验 tag 与 `@version` 一致，并先 lint/test 再发布。
+
+## 六、剩余建议
+
+1. **根评论迁到 `comment_v5`**：去掉「按页满不满猜分页」和不可信 totals 的旧逻辑，同时补空页保护。
+2. **格式化与拆模块**：已加 ESLint（不做风格格式化）；Prettier/Biome 与 `v3.js` 拆分可另开 PR。
+3. **清洗函数白名单化**（DOMPurify 或自写 allowlist）。
+4. **真机 E2E / 性能探针**脚本化启动 Edge，纳入可选的定时任务，而不是每次手工准备。
+5. 若将来要恢复原版页头版，再把页头差异做成构建开关，由同一份 `v3.js` 产出，避免重新陷入双线维护。

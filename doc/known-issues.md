@@ -46,10 +46,10 @@
 - **`@version` 只能升不能降**：Tampermonkey 不降级，回滚只能发更高版本。
 - **楼中楼必须走 `comment_v5` + `paging.next` 游标**：旧 `child_comments` 接口的 `data: []` 不代表没有回复，
   `paging.totals` / `is_end` 也不能单独当依据。
+- **`main` 已冻结为遗留分支**：2026-12-16 起默认分支是 `builtin-nav`，新功能只在 `builtin-nav` 做。
 
 ## 可选优化（做不做都行）
 
 - 旧版主页点卡片时**就地接管**（`history.pushState` + 直接 `document.write` 阅读页），省掉整段导航 TTFB（实测 600~1000ms）。
   代价：返回键要重新加载旧版主页、主页的 `setInterval` 要清掉。详见 `loading.md` 最后一节。
 - `navGo()` 尊重 `prefers-reduced-motion`，命中时用 `behavior:'auto'` 代替平滑滚动。
-- 把 `builtin-nav` 的首屏优化与页头差异收敛成构建开关，两条发布线从同一份源码产出。

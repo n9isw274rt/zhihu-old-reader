@@ -1,0 +1,29 @@
+name: 功能建议
+description: 提一个改进建议
+title: "[Feature] "
+labels:
+  - enhancement
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 想解决什么问题
+      placeholder: 现在的体验哪里不方便 / 缺什么
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建议的做法
+      placeholder: 期望怎样工作；有参考页面/截图更好
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 考虑过的替代方案
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 确认
+      options:
+        - label: 我了解这个脚本依赖知乎现有页面/接口，站方改版可能需要同步调整
+          required: false

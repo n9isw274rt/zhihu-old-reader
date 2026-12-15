@@ -1,0 +1,69 @@
+# Changelog
+
+本文件记录所有值得用户/维护者注意的变化。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
+版本号遵循 [SemVer](https://semver.org/lang/zh-CN/)。`main` 分支的 3.0.x 为遗留线。
+
+## [Unreleased]
+
+## [3.1.1] - 2026-12-16
+
+### Fixed
+
+- 楼中楼回复加载：旧 `/api/v4/comments/<cid>/child_comments` 会返回空 `data`（`totals` 却 >0），
+  改用知乎当前使用的 `comment_v5` 接口并跟随 `paging.next` 游标翻页；兼容 v5 的
+  `author` / `like_count` / `reply_to_author` 结构；空页会提示失败并可重试。
+- 回复行不再渲染嵌套的「展开」入口，追加时按 comment id 去重，错误重试文案不再叠加。
+- `scripts/build.mjs` 在 CI 里强制 tag/`--version` 与源码 `@version` 一致；分支 push 不再把分支名当版本号。
+- `tests/perf-probe.mjs` 的 `--settle` 参数此前未生效，现在会作用于最终等待时间。
+
+### Added
+
+- `tests/repro-replies.mjs`：覆盖 v5 请求、游标翻页、数据结构、去重、追加顺序与空页重试。
+- `.github/workflows/test.yml`：push/PR 自动跑 ESLint、jsdom 回归与构建。
+- ESLint 10 扁平配置（`eslint.config.mjs`）、`.editorconfig`、PR/Issue 模板、Dependabot 配置。
+- `CONTRIBUTING.md`、`CHANGELOG.md`、`SECURITY.md`、MIT `LICENSE`。
+- `pnpm run lint` / `pnpm run verify`。
+
+### Changed
+
+- `builtin-nav` 设为仓库默认分支与主力开发方向；`main` 冻结为旧版页头遗留分支。
+- 依赖和文档命令统一为 pnpm；CI 使用 Node 22 + `pnpm install --frozen-lockfile`。
+- GitHub Actions 固定到 commit SHA；发布 workflow 先 lint/test 再构建发布，`workflow_dispatch` 的版本输入改走环境变量。
+- 删除 `archive/` 下一次性调试脚本；同步更新 README、开发文档与 `doc/audit.md`。
+- `package.json` 固定 `packageManager` 与 `engines`。
+
+## [3.1.0] - 2026-12-01
+
+### Changed
+
+- 页头/页脚改为脚本自带（`SHELL_TOP` / `SHELL_FOOTER`），不再抓 `/log`；首屏优化
+  （`prefetchFirstPage` / `observeAnswers(false)` / 评论数延到空闲）。
+- 3.1.0 起为独立发布线，产物发布到 `dist-nav`。
+
+## [3.0.4] - 2026-12-16 (main 遗留线)
+
+### Fixed
+
+- 同步楼中楼 `comment_v5` 修复、`/log` 请求 8 秒超时、`fetchText` 超时与文档/审计整理。
+- 仅 `main` 源码；未单独打 tag 发布。
+
+## [3.0.3] - 2026-11-30
+
+### Fixed
+
+- 宽屏固定页头占位不占流，窄屏隐藏溢出的搜索/导航，避免页头补入时正文跳动。
+- 阅读导航停靠留白与当前回答判定线调整。
+
+## [3.0.2] - 2026-11-30
+
+### Changed
+
+- 首屏加载优化：CSS 内联、`/log` 外壳后补、图片懒加载、排序前移、图片 CDN preconnect。
+- 文档、目录整理。
+
+## [3.0.1] - 2026-11-24
+
+### Added
+
+- 知乎旧版阅读器首个公开版本：问题页接管、楼中楼/评论分页、排序、竖排阅读导航、视频弹层、
+  图片放大、旧版主页入口、自动更新流水线。

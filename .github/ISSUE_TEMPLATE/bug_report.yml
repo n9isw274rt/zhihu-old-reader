@@ -1,0 +1,64 @@
+name: 问题反馈
+description: 报告脚本在知乎页面上不工作、报错或界面异常
+title: "[Bug] "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请勿上传 Cookie、token 或包含个人隐私的截图/HAR。发版前请先确认用的是默认分支 `builtin-nav` 的最新版本（`dist-nav`）。
+  - type: input
+    id: version
+    attributes:
+      label: 脚本版本
+      placeholder: 3.1.1
+    validations:
+      required: true
+  - type: dropdown
+    id: browser
+    attributes:
+      label: 浏览器 / 脚本管理器
+      options:
+        - Edge + Tampermonkey
+        - Chrome + Tampermonkey
+        - Firefox + Tampermonkey
+        - 其他（请在下面补充）
+    validations:
+      required: true
+  - type: input
+    id: page
+    attributes:
+      label: 页面地址类型
+      description: 粘贴去掉 query 后的问题/回答/首页地址即可
+      placeholder: https://www.zhihu.com/question/123456
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: 1. 打开… 2. 点击… 3. 看到…
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 控制台报错 / 截图
+      description: 可粘贴不含 Cookie/token 的控制台报错；截图请先打码
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 确认
+      options:
+        - label: 我确认没有上传 Cookie、token 或个人敏感信息
+          required: true
+        - label: 我已尝试刷新页面 / 关闭另一个版本（原版页头版）后再试
+          required: false

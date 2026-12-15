@@ -1,16 +1,10 @@
 # 文档索引
 
-> 本仓库有两条产品线，**功能相同，但源码已经分叉**（不只是页头）：
->
-> | 分支 | 版本 | 页头 | 发布到 | 脚本名 |
-> | --- | --- | --- | --- | --- |
-> | `main` | 3.0.x | 抓 `/question/<id>/log` 的真实旧版页头 | `dist` 分支 | `知乎旧版阅读器` |
-> | `builtin-nav`（本分支） | 3.1.x | 脚本自带的 2014 蓝色导航条 | `dist-nav` 分支 | `知乎旧版阅读器 · 自建导航条版` |
->
-> `builtin-nav` 用内置的 `SHELL_TOP` / `SHELL_FOOTER` 替代 `/log` 外壳，并带了首屏优化
-> （`prefetchFirstPage` / `observeAnswers(false)` / 评论数延到空闲）；这些 **没有** 同步回 `main`。
-> **修 bug 时要确认是否也要往另一个分支同步**（2026-12-16 的楼中楼修复已同步两分支）。
-> 发版时注意：tag 打在哪个分支，就只有那个分支的 workflow 会把产物推到它自己的 dist 分支。
+> **默认分支与主力方向：`builtin-nav`（3.1.x，发布到 `dist-nav`）。**
+> 2026-12-16 起，`main` 的 3.0.x 原版页头版已冻结为遗留分支，不再主推，也不再向它同步新功能；
+> 两分支源码已分叉（`builtin-nav` 多了内置页头与首屏优化）。
+> 默认分支的 PR 流程、CI 门禁、分支保护与发布方式见 [CONTRIBUTING.md](../CONTRIBUTING.md)；
+> 日常改动只需面向 `builtin-nav`，不要再把“双线同步”当成默认动作。
 
 | 文档 | 内容 |
 | --- | --- |
@@ -26,7 +20,8 @@
 ```
 .
 ├── v3.js                     # 用户脚本源码（唯一源文件，改这里）
-├── scripts/build.mjs         # 构建 dist/zhihu-old-reader.user.js
+├── eslint.config.mjs         # ESLint 10 扁平配置（不强制格式风格）
+├── scripts/build.mjs         # 构建 dist/zhihu-old-reader.user.js（CI 校验 tag==@version）
 ├── tests/                    # 可重复跑的测试/测量脚本（入 git）
 │   ├── cdp.mjs               # 零依赖 CDP 客户端（Node >= 22）
 │   ├── repro-exit.mjs        # 「退出旧版」误触发回归
@@ -36,15 +31,20 @@
 │   └── perf-probe.mjs        # 首屏性能探针（LCP/CLS/网络）
 ├── doc/                      # 本目录
 ├── dist/                     # 构建产物（gitignore，CI 推 dist 分支）
-└── .github/workflows/        # test.yml（push/PR 门禁）、release.yml（tag 发布）
+├── CONTRIBUTING.md           # 分支模型、本地流程、PR 与发布规范
+├── CHANGELOG.md              # 版本变化记录
+├── SECURITY.md / LICENSE     # 安全报告方式与 MIT 许可
+└── .github/                  # workflows（test/release）、PR/Issue 模板、dependabot
 ```
 
 ## 快速开始
 
 ```bash
-pnpm install          # 只装 jsdom，测试用
+pnpm install          # 安装 jsdom + ESLint
+pnpm run lint         # ESLint 静态检查
 pnpm test             # jsdom 回归（退出误触发 / 首屏外壳 / 楼中楼回复）
 pnpm run build        # 生成 dist/
+pnpm run verify       # lint + test + build 一起跑（提交前用）
 pnpm run perf         # 真机首屏测量（需要先拉起调试用 Edge）
 ```
 

@@ -4,7 +4,9 @@
 
 ```bash
 pnpm install
-pnpm test
+pnpm run lint         # ESLint 静态检查（不加 --fix，CI 同款）
+pnpm test             # 三个 jsdom 回归
+pnpm run verify       # lint + test + build 一起跑
 # 等价于
 node tests/repro-exit.mjs ./v3.js
 node tests/repro-shell.mjs ./v3.js
@@ -52,6 +54,7 @@ node tests/bench-startup.mjs --scripts=v3.base.js,v3.js --runs=8 --instrument --
 ## 真机调试（CDP）
 
 需要 Node ≥ 22（`tests/cdp.mjs` 零依赖，只用内置 WebSocket/fetch）。
+`tests/cdp.mjs` 默认连 `9222` 端口，可用环境变量 `ZH_CDP_PORT` 覆盖（`tests/e2e-exit.mjs` 默认 9444，同样可覆盖）。
 
 1. 用独立 profile 拉起带调试端口的 Edge（不要动日常 profile 的窗口；细节见本机 `edge-cdp-debug` 技能）：
    - 确认 `/json/version` 返回 200；
