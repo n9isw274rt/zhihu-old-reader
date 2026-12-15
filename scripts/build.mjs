@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 /**
  * 生成 dist/zhihu-old-reader.user.js
- *   - 用 tag（GITHUB_REF_NAME=v3.0.2）或 --version 覆盖 @version
+ *   - 用 tag（refs/tags/v3.1.1）或 --version 覆盖 @version
+ *   - CI 里强制 @version 与 tag / --version 一致（先升源码版本再发版）
  *   - 校验元数据：必须在第一行、只能有一份、更新地址是 https 直链
- *   - 写盘后回读，确认没有 BOM
+ *   - 写盘后回读，确认没有 BOM、内容与源码一致
  *
  * 用法：
  *   node scripts/build.mjs                 # 版本取 v3.js 里的 @version
- *   node scripts/build.mjs --version 3.0.2
+ *   node scripts/build.mjs --version 3.1.1
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -39,12 +40,17 @@ try {
 }
 
 const headerVersion = /^\/\/ @version\s+(\S+)/m.exec(src)?.[1];
-let version = arg('version')
-  || (process.env.GITHUB_REF_NAME || '').replace(/^refs\/tags\//, '').replace(/^v/, '')
-  || headerVersion;
+// 只有 tag 引用才拿 tag 名当版本；分支 push（refs/heads/...）时用源码 @version。
+// 否则 test workflow 在分支上跑 build 会把 builtin-nav 这样的分支名当版本号而失败。
+const ref = process.env.GITHUB_REF || '';
+const tagVersion = ref.startsWith('refs/tags/') ? ref.slice('refs/tags/'.length).replace(/^v/, '') : '';
+let version = arg('version') || tagVersion || headerVersion;
 if (!version) fail('拿不到版本号：v3.js 里写 @version，或用 --version 指定');
 if (!/^\d+(\.\d+){0,3}$/.test(version)) fail(`版本号格式不合法：${version}（用 3.0.2 这种点分数字）`);
-if (version === headerVersion && !arg('version')) {
+if (IS_CI && version !== headerVersion) {
+  fail(`CI 里 @version 与 tag/--version 不一致：v3.js=${headerVersion}，构建=${version}`);
+}
+if (!IS_CI && version === headerVersion && !arg('version')) {
   warn(`版本号仍是 ${version}：发过同一个版本的话，用户收不到更新`);
 }
 
@@ -69,8 +75,8 @@ const back = readFileSync(join(DIST, OUT), 'utf8');
 if (back.charCodeAt(0) === 0xfeff) fail('产物带 BOM，Tampermonkey 识别不到元数据');
 if (!back.startsWith('// ==UserScript==')) fail('产物第一行不是元数据');
 if (!new RegExp(`^// @version\\s+${version}$`, 'm').test(back)) fail('@version 注入失败');
+if (back !== src) fail('产物与源码不一致（写入被截断或编码改变）');
 
 const shown = (src.match(/^\/\/ @(updateURL|downloadURL)\s+(\S+)/gm) || []).join('\n    ');
 console.log(`\n  \x1b[32m✓\x1b[0m v${version}  →  dist/${OUT}  (${Buffer.byteLength(src)} B)`);
 console.log(`    ${shown}\n`);
-if (IS_CI && version === headerVersion && !arg('version')) warn('CI 里版本号与源码一致，确认这不是重复发布');
