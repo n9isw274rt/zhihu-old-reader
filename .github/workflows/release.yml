@@ -1,7 +1,7 @@
 name: release-builtin-nav
 
-# 本分支是「自建导航条」版，产物发布到 dist-nav 分支，
-# 与 main 分支（原版页头，发布到 dist）互不影响。
+# 本分支（builtin-nav，默认主干）是「自建导航条」版，产物发布到 dist-nav 分支。
+# main 已冻结为原版页头遗留分支（发布到 dist），不再主推。
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: '版本号（不带 v），例如 3.1.0'
+        description: '版本号（不带 v），必须与 v3.js 的 @version 一致，例如 3.1.1'
         required: true
 
 permissions:

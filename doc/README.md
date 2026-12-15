@@ -13,7 +13,7 @@
 | [testing.md](testing.md) | jsdom 回归测试、真机 CDP 调试、手动验收清单 |
 | [known-issues.md](known-issues.md) | 已知问题、暂不修的取舍、设计硬约束 |
 | [release.md](release.md) | 版本号规则、tag 发版、CI 行为、回滚方式 |
-| [audit.md](audit.md) | 2026-12-16 开发流程与规范审计（以 `main` 为审计对象，两份分支共用建议） |
+| [audit.md](audit.md) | 2026-12-16 开发流程与规范审计：问题清单、已落地的治理与剩余建议 |
 
 ## 项目结构
 
@@ -30,7 +30,7 @@
 │   ├── e2e-exit.mjs          # 真实浏览器退出行为回归（需 CDP）
 │   └── perf-probe.mjs        # 首屏性能探针（LCP/CLS/网络）
 ├── doc/                      # 本目录
-├── dist/                     # 构建产物（gitignore，CI 推 dist 分支）
+├── dist/                     # 构建产物（gitignore，CI 推 dist-nav 分支）
 ├── CONTRIBUTING.md           # 分支模型、本地流程、PR 与发布规范
 ├── CHANGELOG.md              # 版本变化记录
 ├── SECURITY.md / LICENSE     # 安全报告方式与 MIT 许可

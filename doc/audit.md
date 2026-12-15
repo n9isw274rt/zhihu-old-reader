@@ -16,7 +16,7 @@
 
 | # | 级别 | 问题 | 证据 | 处理 |
 | --- | --- | --- | --- | --- |
-| F1 | 高 | 发布链路不跑测试，也没有 push/PR 的 CI 门禁 | `release.yml` 原来只有 build 一步；测试只能在本地记得跑 | **已修**：新增 `.github/workflows/test.yml`（push/PR 跑 `pnpm test` + build）；`release.yml` 发布前也安装依赖并跑测试 |
+| F1 | 高 | 发布链路不跑测试，也没有 push/PR 的 CI 门禁 | `release.yml` 原来只有 build 一步；测试只能在本地记得跑 | **已修**：新增 `.github/workflows/test.yml`（push/PR 跑 lint + `pnpm test` + build）；`release.yml` 发布前也先 lint/test |
 | F2 | 高 | `workflow_dispatch` 的 `inputs.version` 直接拼进 shell | `node scripts/build.mjs --version "${{ inputs.version }}"` 是表达式注入点 | **已修**：改走 `env: INPUT_VERSION`，由 shell 变量引用 |
 | F3 | 中 | 构建只做字符串/元数据校验，不检查 JS 语法 | `build.mjs` 只看第一行、`@version` 等，语法错误也会生成产物 | **已修**：构建前 `node --check v3.js`，失败即中止 |
 | F4 | 中 | CI 用 Node 20，但 jsdom 31 要求 `^20.19` / `^22.12`，CDP 测试文档要求 Node ≥ 22 | `release.yml` 的 `node-version: 20`；`doc/testing.md` | **已修**：CI 改 Node 22；`package.json` 增加 `engines.node >=22.12` |
