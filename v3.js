@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎旧版阅读器
 // @namespace    https://github.com/n9isw274rt/zhihu-old-reader
-// @version      3.0.3
+// @version      3.0.4
 // @description  知乎旧版界面：问题页打开即接管，不再加载原站页面（?zh_raw=1 看原页）；含图片放大、楼中楼、评论分页、排序、竖排阅读导航、视频弹层
 // @author       n9isw274rt
 // @match        https://www.zhihu.com/
@@ -24,7 +24,8 @@
 
   var CFG = {
     PAGE_SIZE: 20,      // 每页拉多少条回答（问题页首屏 + 加载更多共用）
-    TIMEOUT: 15000      // 单个请求超时（毫秒）
+    TIMEOUT: 15000,     // 单个 JSON 请求超时（毫秒）
+    TEXT_TIMEOUT: 8000  // 文本请求（/log 外壳）超时（毫秒）；超时后按失败处理，撤掉页头占位
   };
 
   // 列表接口一次把正文、赞同、作者都带回来，别为每条回答再单独发请求。
@@ -150,14 +151,25 @@
     });
   }
 
-  function fetchText(url) {
-    return fetch(url, { credentials: 'include', cache: 'no-store' }).then(function (res) {
+  function fetchText(url, timeoutMs) {
+    var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+    var timer = 0;
+    var opt = { credentials: 'include', cache: 'no-store' };
+    if (ctl) {
+      opt.signal = ctl.signal;
+      timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, timeoutMs || CFG.TEXT_TIMEOUT);
+    }
+    return fetch(url, opt).then(function (res) {
+      clearTimeout(timer);
       if (!res.ok) {
         var err = new Error('HTTP ' + res.status);
         err.status = res.status;
         throw err;
       }
       return res.text();
+    }, function (e) {
+      clearTimeout(timer);
+      throw e;
     });
   }
 
@@ -889,17 +901,21 @@
     }
 
     function commentRow(c, isReply) {
-      var au = (c.author && c.author.member) || {};
-      var ra = c.reply_to_author && c.reply_to_author.member;
+      // 根评论来自旧 root_comments（author.member），楼中楼来自 comment_v5（author 在顶层）。
+      // 在这里统一两种结构，调用处不用各拼一套。
+      var au = (c.author && (c.author.member || c.author)) || {};
+      var ra = c.reply_to_author ? (c.reply_to_author.member || c.reply_to_author) : null;
       var purl = peopleUrl(au);
       var rurl = peopleUrl(ra);
+      var likes = c.vote_count != null ? c.vote_count : c.like_count;
 
       var prefix = (isReply && ra)
         ? '<span class="reply-prefix">回复 <a class="mention"' + (rurl ? ' href="' + esc(rurl) + '" target="_blank" rel="noopener noreferrer"' : '') + '>@' + esc(ra.name) + '</a>：</span>'
         : '';
-      var kids = Number(c.child_comment_count) || 0;
+      // v5 会把同一串楼中楼拍平返回，回复行里再挂「展开」会重复嵌套。
+      var kids = isReply ? 0 : (Number(c.child_comment_count) || 0);
       var expand = kids > 0
-        ? '<a class="comment-expand" data-cid="' + esc(c.id) + '" data-count="' + kids + '" data-offset="0" role="button">展开 ' + kids + ' 条回复</a>'
+        ? '<a class="comment-expand" data-cid="' + esc(c.id) + '" role="button">展开 ' + kids + ' 条回复</a>'
         : '';
 
       return '<div class="zm-item-comment' + (isReply ? ' zm-item-comment-reply' : '') + '" data-cid="' + esc(c.id) + '">' +
@@ -910,7 +926,7 @@
             '<a class="author-link"' + (purl ? ' href="' + esc(purl) + '" target="_blank" rel="noopener noreferrer"' : '') + '>' + esc(au.name || '匿名用户') + '</a> ' +
             '<span class="desc">' + fmtDate(c.created_time) + '</span>' +
             (c.is_author ? ' <span class="desc">[作者]</span>' : '') +
-            (c.vote_count ? ' <span class="desc">· ' + esc(c.vote_count) + ' 赞</span>' : '') +
+            (likes ? ' <span class="desc">· ' + esc(likes) + ' 赞</span>' : '') +
           '</div>' +
           '<div class="zm-comment-content">' + prefix + lazyContentImgs(safeContent(c.content)) + '</div>' +
           expand +
@@ -962,17 +978,30 @@
       link.dataset.loading = '1';
 
       var cid = link.getAttribute('data-cid');
-      var coff = parseInt(link.getAttribute('data-offset') || '0', 10) || 0;
       var parentRow = link.closest('.zm-item-comment');
-      if (!parentRow) return;
+      if (!parentRow) { link.dataset.loading = ''; return; }
 
-      var label = link.textContent;
+      // 首次点击时记住原始文案；重试时不要把它叠成「……（加载失败，点我重试）（加载失败…）」。
+      var label = link.getAttribute('data-label') || link.textContent;
+      if (!link.getAttribute('data-label')) link.setAttribute('data-label', label);
       link.textContent = '加载中…';
 
       try {
-        var j = await fetchJSON('/api/v4/comments/' + cid + '/child_comments?order_by=time&limit=20&offset=' + coff);
+        // 旧接口 /api/v4/comments/<cid>/child_comments 现在经常返回 data:[]（totals 却 >0，
+        // is_end 还是 true），页面于是只剩「展开更多回复（还有 N 条）」却永远加载不出内容。
+        // 知乎网页现在走 comment_v5，分页用 paging.next 里的游标串（不是数字 offset），
+        // 所以首屏用初始地址，之后直接跟随上一页给的 next 地址。
+        var nextUrl = link.getAttribute('data-next') ||
+          ('/api/v4/comment_v5/comment/' + cid + '/child_comment?order_by=ts&limit=20&offset=');
+        var j = await fetchJSON(nextUrl);
         var kids = (j && j.data) || [];
-        var total = (j && j.paging && j.paging.totals) || (coff + kids.length);
+        if (!kids.length) {
+          // 空页但总数 >0 以前会被当成「还有 N 条」，用户怎么点都没反应。
+          // 现在明确报错并保留原链接，再点一次可重试。
+          link.dataset.loading = '';
+          link.textContent = label + '（加载失败，点我重试）';
+          return;
+        }
 
         var tmp = document.createElement('div');
         var khtml = '';
@@ -981,6 +1010,13 @@
         fixImages(tmp);   // 先修图再搬节点，否则搬完 tmp 里已经没图了
 
         var rows = [].slice.call(tmp.children);
+        var seen = {};
+        var known = parentRow.parentNode
+          ? parentRow.parentNode.querySelectorAll('.zm-item-comment[data-cid]')
+          : [];
+        for (var s = 0; s < known.length; s++) seen[known[s].getAttribute('data-cid')] = 1;
+
+        var added = 0;
         var anchor = parentRow;
         var existing = parentRow.parentNode
           ? parentRow.parentNode.querySelectorAll('.zm-item-comment-reply[data-parent="' + cid + '"]')
@@ -988,16 +1024,26 @@
         for (var q = 0; q < existing.length; q++) anchor = existing[q];
 
         for (var r = 0; r < rows.length; r++) {
+          var rid = rows[r].getAttribute('data-cid');
+          if (seen[rid]) continue;
+          seen[rid] = 1;
           rows[r].setAttribute('data-parent', cid);
           if (anchor.parentNode) anchor.parentNode.insertBefore(rows[r], anchor.nextSibling);
           anchor = rows[r];
+          added++;
         }
 
-        var nextOff = coff + kids.length;
+        var paging = (j && j.paging) || {};
+        var total = Number((j && j.counts && j.counts.total_counts) || paging.totals) || 0;
+        var loaded = parentRow.parentNode
+          ? parentRow.parentNode.querySelectorAll('.zm-item-comment-reply[data-parent="' + cid + '"]').length
+          : added;
         link.dataset.loading = '';
-        if (nextOff < total) {
-          link.setAttribute('data-offset', nextOff);
-          link.textContent = '展开更多回复（还有 ' + (total - nextOff) + ' 条）';
+        if (paging.next && !paging.is_end) {
+          link.setAttribute('data-next', String(paging.next).replace(/^https?:\/\/[^/]+/, ''));
+          link.textContent = total > loaded
+            ? '展开更多回复（还有 ' + (total - loaded) + ' 条）'
+            : '展开更多回复';
         } else {
           if (link.parentNode) link.parentNode.removeChild(link);
         }
