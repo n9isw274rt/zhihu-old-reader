@@ -46,6 +46,9 @@
 - **`@version` 只能升不能降**：Tampermonkey 不降级，回滚只能发更高版本。
 - **楼中楼必须走 `comment_v5` + `paging.next` 游标**：旧 `child_comments` 接口的 `data: []` 不代表没有回复，
   `paging.totals` / `is_end` 也不能单独当依据。
+- **评论正文可能是 `<p>` / `<br>` HTML**：回复前缀不能直接拼在块级段落前面，否则「回复 @某人：」会被挤到单独一行
+  （`withReplyPrefix()` 会把前缀塞进首段）；根评论 `address_text`、楼中楼 `comment_tag[].ip_info.text`
+  是两套 IP 属地字段，统一走 `commentIpText()`。
 - **`main` 已冻结为遗留分支**：2026-12-16 起默认分支是 `builtin-nav`，新功能只在 `builtin-nav` 做。
 
 ## 可选优化（做不做都行）

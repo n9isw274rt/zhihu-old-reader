@@ -82,13 +82,19 @@ document-start
 | 首页信息流 | `/api/v3/feed/topstory/recommend?...&page_number=N` |
 | 热榜 | `/api/v3/feed/topstory/hot-lists/total?limit=15` |
 
-三个已踩过的坑：
+几个已踩过的坑：
 
 - `/answers` 的 `include` 里同时要 `voteup_count` 和 `comment_count`，后者会被吞掉，所以评论数另发一条只带 `comment_count` 的请求，按 id 并回内存和 DOM。
 - `root_comments` 的 `paging.totals` / `is_end` 不可信（实测 31 条根评论返回 `totals=1, is_end=true`），「还有更多」只能按「这一页是否满 20 条」判断。
 - 旧楼中楼接口 `/api/v4/comments/<cid>/child_comments` 会在 `data: []` 的同时返回真实的 `paging.totals`
   和 `is_end: true`；知乎网页已改用 `comment_v5`，分页用 `paging.next` 里的游标串（不是数字 offset）。
   这是 v3.1.1 修复的「展开 N 条回复加载不出来」，详情见 [known-issues.md](known-issues.md)。
+- **评论正文是 HTML，不一定是纯文本**：根评论多为纯文本或 `<p>`，v5 楼中楼常见 `<p>…</p>` 与内嵌 `<br>`。
+  回复前缀若拼在 `<p>` 前面，块级段落会把「回复 @某人：」挤到单独一行；`withReplyPrefix()` 会把它放进第一个
+  `<p>`/`<blockquote>`/`<div>` 内（无块级元素时保持行内）。评论正文的 `<p>` 在 extraCss 里显式 `margin:0`。
+- **IP 归属地有两套字段**：根评论（v4 `root_comments`）用 `address_text`；楼中楼（v5 `comment_v5`）
+  放在 `comment_tag` 数组中 `type: 'ip_info'` 项的 `text`。统一由 `commentIpText()` 读取，缺失时不占位。
+  回答列表/详情接口不返回 IP 属地，所以只显示在评论与楼中楼上。
 
 ## 问题页内部状态
 

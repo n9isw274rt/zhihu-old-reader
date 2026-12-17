@@ -25,6 +25,7 @@ const rootComments = {
   data: [
     {
       id: 9001, content: '<p>根评论一</p>', created_time: 1700000000, vote_count: 5, child_comment_count: 3,
+      address_text: '广东',
       author: { member: { name: '乙', url_token: 'yi', avatar_url: 'https://pic1.zhimg.com/b.jpg' } },
     },
     {
@@ -45,14 +46,22 @@ const kid = (id, name, token, extra) => Object.assign({
 const childPage1 = {
   counts: { total_counts: 3 },
   data: [
-    kid(9101, '丁', 'ding', { like_count: 4 }),
-    kid(9102, '戊', 'wu', { reply_comment_id: '9101', reply_root_comment_id: '9001', reply_to_author: { name: '丁', url_token: 'ding' } }),
+    kid(9101, '丁', 'ding', { like_count: 4, comment_tag: [{ type: 'ip_info', text: '湖北' }] }),
+    kid(9102, '戊', 'wu', {
+      content: '<p>第一段<br>第二行</p>',
+      comment_tag: [{ type: 'ip_info', text: '四川' }],
+      reply_comment_id: '9101', reply_root_comment_id: '9001', reply_to_author: { name: '丁', url_token: 'ding' },
+    }),
   ],
   paging: { is_end: false, next: 'https://www.zhihu.com/api/v4/comment_v5/comment/9001/child_comment?limit=20&offset=CURSOR_1&order_by=ts' },
 };
 const childPage2 = {
   counts: { total_counts: 3 },
-  data: [kid(9103, '己', 'ji', { reply_comment_id: '9102', reply_root_comment_id: '9001', reply_to_author: { name: '戊', url_token: 'wu' } })],
+  data: [kid(9103, '己', 'ji', {
+    content: '纯文本回复',
+    comment_tag: [{ type: 'other', text: '无关标签' }],
+    reply_comment_id: '9102', reply_root_comment_id: '9001', reply_to_author: { name: '戊', url_token: 'wu' },
+  })],
   paging: { is_end: true, next: 'https://www.zhihu.com/api/v4/comment_v5/comment/9001/child_comment?limit=20&offset=CURSOR_2&order_by=ts' },
 };
 
@@ -145,11 +154,35 @@ async function run(emptyFirst) {
     state.urls.filter((u) => /child_comment/.test(u)).join('\n'));
 
   const replies = [...d.querySelectorAll('.zm-comment-box .zm-item-comment-reply')];
+  const roots = [...d.querySelectorAll('.zm-comment-box > .zm-item-comment:not(.zm-item-comment-reply)')];
   check(`${tag} 回复作者取自 v5 顶层 author`, replies.map((e) => e.querySelector('.author-link').textContent).join(',') === '丁,戊',
     replies.map((e) => e.querySelector('.author-link').textContent).join(','));
   check(`${tag} 楼中楼显示「回复 @丁」`, /回复\s*@丁/.test(replies[1].textContent), replies[1].textContent.slice(0, 80));
   check(`${tag} like_count 显示为赞数`, /4 赞/.test(replies[0].textContent), replies[0].textContent.slice(0, 100));
   check(`${tag} 回复行不再挂嵌套展开`, replies.every((e) => !e.querySelector('.comment-expand')));
+
+  // 换行：<p> 正文时，回复前缀必须落在段落内部，不能单独占一行；<br> 本身要保留。
+  check(`${tag} 楼中楼 <p> 正文的前缀与首段同行`,
+    !!replies[1].querySelector('.zm-comment-content > p > .reply-prefix') &&
+    replies[1].querySelector('.zm-comment-content > p').textContent.startsWith('回复 @丁'),
+    replies[1].querySelector('.zm-comment-content').innerHTML.slice(0, 200));
+  check(`${tag} 楼中楼 <p> 内的 <br> 换行保留`,
+    !!replies[1].querySelector('.zm-comment-content p br') &&
+    /第一段\s*\n?\s*第二行/.test(replies[1].querySelector('.zm-comment-content').textContent),
+    replies[1].querySelector('.zm-comment-content').innerHTML.slice(0, 200));
+
+  // IP 归属地：根评论走 address_text，楼中楼走 comment_tag[].ip_info。
+  check(`${tag} 根评论展示 IP 属地（address_text）`,
+    roots[0].querySelector('.zh-comment-ip') && /IP属地：广东/.test(roots[0].querySelector('.zh-comment-ip').textContent),
+    roots[0].querySelector('.zm-comment-hd').textContent);
+  check(`${tag} 无归属地的根评论不显示空占位`, !roots[1].querySelector('.zh-comment-ip'), roots[1].querySelector('.zm-comment-hd').innerHTML);
+  check(`${tag} 楼中楼展示 comment_tag 的 ip_info`,
+    replies[0].querySelector('.zh-comment-ip') && /IP属地：湖北/.test(replies[0].querySelector('.zh-comment-ip').textContent),
+    replies[0].querySelector('.zm-comment-hd').textContent);
+  check(`${tag} 楼中楼第二条回复展示自己的属地`,
+    replies[1].querySelector('.zh-comment-ip') && /IP属地：四川/.test(replies[1].querySelector('.zh-comment-ip').textContent),
+    replies[1].querySelector('.zm-comment-hd').textContent);
+  check(`${tag} 非 ip_info 的 comment_tag 不显示`, !/无关标签/.test(replies[0].textContent + replies[1].textContent));
 
   check(`${tag} 第一页后提示还剩 1 条`, /展开更多回复（还有 1 条）/.test(expand.textContent), expand.textContent);
   check(`${tag} data-next 保存游标地址`, /offset=CURSOR_1/.test(expand.getAttribute('data-next') || ''), expand.getAttribute('data-next') || '');
@@ -165,6 +198,13 @@ async function run(emptyFirst) {
     [...d.querySelectorAll('.zm-comment-box .zm-item-comment')].map((e) => e.getAttribute('data-cid')).join(',') === '9001,9101,9102,9103,9002',
     [...d.querySelectorAll('.zm-comment-box .zm-item-comment')].map((e) => e.getAttribute('data-cid')).join(','));
   check(`${tag} 加载完移除展开入口`, !d.querySelector('.zm-comment-box .comment-expand'));
+
+  const allReplies = [...d.querySelectorAll('.zm-comment-box .zm-item-comment-reply')];
+  check(`${tag} 纯文本楼中楼：前缀与正文保持行内`,
+    !!allReplies[2].querySelector('.zm-comment-content > .reply-prefix') && !allReplies[2].querySelector('.zm-comment-content > p'),
+    allReplies[2].querySelector('.zm-comment-content').innerHTML.slice(0, 200));
+  check(`${tag} 非 ip_info 标签与缺省归属地都不显示空占位`, !allReplies[2].querySelector('.zh-comment-ip'),
+    allReplies[2].querySelector('.zm-comment-hd').innerHTML);
 
   dom.window.close();
 }
