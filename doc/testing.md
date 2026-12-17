@@ -17,7 +17,7 @@ node tests/repro-replies.mjs ./v3.js
 | --- | --- |
 | `tests/repro-exit.mjs` | 卡片链接带 `?zh_old=1` 时点卡片不会被当成「退出旧版」；主页/问题页的退出入口存在（导航部分在 jsdom 里标 SKIP） |
 | `tests/repro-shell.mjs` | 骨架阶段没有页头；整页渲染时页头/页脚跟正文同时到位、且是 `body` 直接子元素；页头是蓝底白字（`#0e6eb8` + 白字）、有搜索框和导航、没有提问按钮；渲染完成后 body 结构不再变化（无位移）；正常访问一次 `/log` 都不发；z.css 常量 404 时退回外链 + `BASE_CSS` 并用 `/log` 学到正确地址；正文图片带 `lazy` |
-| `tests/repro-replies.mjs` | 楼中楼走 `comment_v5` 接口；`paging.next` 游标翻页；v5 作者/`reply_to_author`/`like_count` 结构；追加顺序与去重；空页提示失败并可重试；旧 `child_comments` 接口不再被请求 |
+| `tests/repro-replies.mjs` | 楼中楼走 `comment_v5` 接口；`paging.next` 游标翻页；v5 作者/`reply_to_author`/`like_count` 结构；追加顺序与去重；空页提示失败并可重试；旧 `child_comments` 接口不再被请求；`<p>` 正文的前缀同行与 `<br>` 保留；根评论/楼中楼 IP 属地与缺省不占位 |
 | `tests/e2e-exit.mjs` | 真实浏览器（需 CDP）验证退出旧版/点卡片行为；用本地桩页面跑，不依赖登录 |
 | `tests/bench-startup.mjs` | 离线启动耗时 A/B（见下节），桩服务由它自己拉起 |
 
@@ -96,6 +96,7 @@ node tests/bench-startup.mjs --scripts=v3.base.js,v3.js --runs=8 --instrument --
 - [ ] 阅读导航：上一条/下一条、`1 / N`；停靠后回答顶部留白约 40px，头像完整可见
 - [ ] 评论：展开、加载更多、楼中楼「展开 N 条回复」
 - [ ] 楼中楼：首屏全部展开、超过 20 条时「展开更多回复」继续加载、加载完入口消失、空响应会提示失败并能重试
+- [ ] 评论/回复：显示 IP 属地（根评论、楼中楼都应有；没有字段时不显示空占位）；带 `<p>` 的回复「回复 @某人：」与首段同行，`<br>` 换行保留
 - [ ] 图片：点击放大、滚轮缩放、Esc 关闭；长回答滚动后图片才加载
 - [ ] 视频卡片：弹层播放、关闭后声音停止
 - [ ] 加载更多回答：追加到末尾并滚动到第一条新回答

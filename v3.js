@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎旧版阅读器 · 自建导航条版
 // @namespace    https://github.com/n9isw274rt/zhihu-old-reader
-// @version      3.1.1
+// @version      3.1.2
 // @description  知乎旧版界面（自建导航条版）：问题页打开即接管，不再加载原站页面（?zh_raw=1 看原页）；顶栏为脚本自带的 2014 蓝色导航条；含图片放大、楼中楼、评论分页、排序、竖排阅读导航、视频弹层
 // @author       n9isw274rt
 // @match        https://www.zhihu.com/
@@ -971,6 +971,28 @@
       return '';
     }
 
+    // 评论正文可能是纯文本，也可能是 <p> 段落或带 <br> 的 HTML。
+    // 回复前缀如果留在 <p> 外面，块级段落会把「回复 @某人：」挤到单独一行；
+    // 放进第一个块级元素里，前缀就和首段正文同行。
+    function withReplyPrefix(html, prefix) {
+      if (!prefix) return html;
+      var m = /^(\s*)<(p|blockquote|div)(?:\s[^>]*)?>/i.exec(html);
+      if (!m) return prefix + html;
+      var open = m[0];
+      return open + prefix + html.slice(open.length);
+    }
+
+    // 根评论（旧 root_comments）带 address_text；楼中楼（comment_v5）把 ip_info 放在 comment_tag 里。
+    function commentIpText(c) {
+      if (!c) return '';
+      if (c.address_text) return String(c.address_text).trim();
+      var tags = c.comment_tag || [];
+      for (var i = 0; i < tags.length; i++) {
+        if (tags[i] && tags[i].type === 'ip_info' && tags[i].text) return String(tags[i].text).trim();
+      }
+      return '';
+    }
+
     function commentRow(c, isReply) {
       // 根评论来自旧 root_comments（author.member），楼中楼来自 comment_v5（author 在顶层）。
       // 在这里统一两种结构，调用处不用各拼一套。
@@ -979,6 +1001,7 @@
       var purl = peopleUrl(au);
       var rurl = peopleUrl(ra);
       var likes = c.vote_count != null ? c.vote_count : c.like_count;
+      var ip = commentIpText(c);
 
       var prefix = (isReply && ra)
         ? '<span class="reply-prefix">回复 <a class="mention"' + (rurl ? ' href="' + esc(rurl) + '" target="_blank" rel="noopener noreferrer"' : '') + '>@' + esc(ra.name) + '</a>：</span>'
@@ -996,10 +1019,11 @@
           '<div class="zm-comment-hd">' +
             '<a class="author-link"' + (purl ? ' href="' + esc(purl) + '" target="_blank" rel="noopener noreferrer"' : '') + '>' + esc(au.name || '匿名用户') + '</a> ' +
             '<span class="desc">' + fmtDate(c.created_time) + '</span>' +
+            (ip ? ' <span class="desc zh-comment-ip">· IP属地：' + esc(ip) + '</span>' : '') +
             (c.is_author ? ' <span class="desc">[作者]</span>' : '') +
             (likes ? ' <span class="desc">· ' + esc(likes) + ' 赞</span>' : '') +
           '</div>' +
-          '<div class="zm-comment-content">' + prefix + lazyContentImgs(safeContent(c.content)) + '</div>' +
+          '<div class="zm-comment-content">' + withReplyPrefix(lazyContentImgs(safeContent(c.content)), prefix) + '</div>' +
           expand +
         '</div></div>';
     }
@@ -1466,6 +1490,7 @@
       '.comment-more:hover{background:#fafafa}',
       '.comment-expand{display:inline-block;margin:6px 0 0;font-size:12px;color:#698ebf;cursor:pointer}',
       '.comment-expand:hover{text-decoration:underline}',
+      '.zm-comment-content p{margin:0}',
       '.reply-prefix{color:#8590a6}',
       '.reply-prefix .mention{color:#698ebf;text-decoration:none}',
       '.reply-prefix .mention:hover{text-decoration:underline}',
