@@ -50,6 +50,9 @@
   （`withReplyPrefix()` 会把前缀塞进首段）；根评论 `address_text`、楼中楼 `comment_tag[].ip_info.text`
   是两套 IP 属地字段，统一走 `commentIpText()`。
 - **`main` 已冻结为遗留分支**：2026-12-16 起默认分支是 `builtin-nav`，新功能只在 `builtin-nav` 做。
+- **视频播放走 `POST /api/v4/video/play_info`**：旧 `video.zhihu.com/video/<id>` iframe 已不出播放器（黑屏），
+  必须用 `video_play.playlist.mp4[]` 的直链 + 原生 `<video>`。`r` 参数是 `<videoId><answerId>` 拼接；
+  body 需要 `content_id` / `content_type_str:'answer'` / `video_id` / `scene_code:'answer_detail_web'` / `is_only_video:true`。
 
 ## 可选优化（做不做都行）
 

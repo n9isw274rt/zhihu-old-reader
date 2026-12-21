@@ -5,6 +5,21 @@
 
 ## [Unreleased]
 
+## [3.1.3] - 2026-12-22
+
+### Fixed
+
+- 视频播放：旧 iframe（`video.zhihu.com/video/<id>`）现在只加载播放器脚本、整块黑屏；
+  改为调用 `POST /api/v4/video/play_info?r=<videoId><answerId>` 获取 `video_play.playlist.mp4[]`，
+  用原生 `<video controls>` 在弹层内播放。
+- 选源优先 H.264（兼容性最好），同编码按 FHD > HD > SD；某个地址报错时自动回退到下一个候选。
+- 接口失败或没有可用地址时，弹层内显示可读错误（403 提示登录）；关闭时暂停并清空 src 再移除节点。
+- `video-box` 链接缺少 `video/<id>` 时，用 `data-lens-id` / `data-video-id` 兜底识别视频 id。
+
+### Added
+
+- `tests/repro-video.mjs`：覆盖视频卡片识别、play_info POST 参数、H.264 优先选源、播放出错回退、失败提示与关闭；已接入 `pnpm test`。
+
 ## [3.1.2] - 2026-12-17
 
 ### Fixed

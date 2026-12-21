@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎旧版阅读器 · 自建导航条版
 // @namespace    https://github.com/n9isw274rt/zhihu-old-reader
-// @version      3.1.2
+// @version      3.1.3
 // @description  知乎旧版界面（自建导航条版）：问题页打开即接管，不再加载原站页面（?zh_raw=1 看原页）；顶栏为脚本自带的 2014 蓝色导航条；含图片放大、楼中楼、评论分页、排序、竖排阅读导航、视频弹层
 // @author       n9isw274rt
 // @match        https://www.zhihu.com/
@@ -129,7 +129,7 @@
   }
 
   // 统一 JSON 请求：超时、非 2xx、非 JSON 都变成可读的异常
-  function fetchJSON(url, extraHeaders) {
+  function fetchJSON(url, extraHeaders, body) {
     var ctl = (typeof AbortController === 'function') ? new AbortController() : null;
     var timer = 0;
     var headers = { accept: 'application/json' };
@@ -139,6 +139,11 @@
       }
     }
     var opt = { credentials: 'include', headers: headers, cache: 'no-store' };
+    if (body !== undefined) {
+      opt.method = 'POST';
+      opt.body = JSON.stringify(body);
+      if (!headers['content-type'] && !headers['Content-Type']) headers['content-type'] = 'application/json';
+    }
     if (ctl) {
       opt.signal = ctl.signal;
       timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, CFG.TIMEOUT);
@@ -598,6 +603,11 @@
         if (a.classList && a.classList.contains('zh-video-card')) continue;
         if (!a.closest || !a.closest('.zm-item-rich-text')) continue;
         var vid = videoIdFromHref(a.getAttribute('href'));
+        if (!vid && a.classList.contains('video-box')) {
+          // 兜底：video-box 还带 data-lens-id / data-video-id，个别链接的 href 可能不含 video/<id>。
+          var lid = a.getAttribute('data-lens-id') || a.getAttribute('data-video-id') || '';
+          if (/^\d{6,}$/.test(lid)) vid = lid;
+        }
         if (!vid) continue;
         a.classList.add('zh-video-card');
         a.setAttribute('data-vid', vid);
@@ -1200,28 +1210,96 @@
       unlockScroll();
     }
 
-    function openVideo(vid) {
+    // 视频信息接口（2026-12 实测）：POST /api/v4/video/play_info?r=<videoId><answerId>
+    // 响应 video_play.playlist.mp4[] 每项带 codec / quality / url[]。
+    // 旧 iframe 方案（video.zhihu.com/video/<id>）现在只加载播放器脚本、整块黑屏，没有任何播放请求。
+    function videoUrlsFromInfo(info) {
+      var vp = info && info.video_play;
+      var mp4 = (vp && vp.playlist && vp.playlist.mp4) || [];
+      var list = [];
+      for (var i = 0; i < mp4.length; i++) {
+        var it = mp4[i];
+        if (!it || !it.url) continue;
+        // H.264 兼容性最好；同编码按清晰度 FHD > HD > SD 选，其余 URL 留作失败回退。
+        var codecRank = /264|avc/i.test(String(it.codec || '')) ? 2 : 1;
+        var qRank = it.quality === 'FHD' ? 3 : (it.quality === 'HD' ? 2 : (it.quality === 'SD' ? 1 : 0));
+        var us = Array.isArray(it.url) ? it.url : [it.url];
+        for (var k = 0; k < us.length; k++) {
+          var u = String(us[k] || '');
+          if (u.indexOf('//') === 0) u = 'https:' + u;
+          if (/^https?:\/\//i.test(u)) list.push({ score: codecRank * 10 + qRank, url: u });
+        }
+      }
+      list.sort(function (a, b) { return b.score - a.score; });
+      return list.map(function (x) { return x.url; });
+    }
+
+    var videoLoadToken = 0;
+
+    async function openVideo(vid, aid, poster) {
       closeVideo();
       closeLightbox();
+      var token = ++videoLoadToken;
       var el = document.createElement('div');
       el.className = 'zh-video-overlay';
       el.innerHTML =
         '<div class="zh-video-box">' +
           '<button class="zh-video-close" type="button" title="关闭（Esc）">\u00d7</button>' +
-          '<iframe title="知乎视频" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="no-referrer"></iframe>' +
+          '<video class="zh-video-el" controls playsinline preload="metadata" title="知乎视频"></video>' +
+          '<div class="zh-video-status">正在获取视频…</div>' +
           '<div class="zh-video-hint">点击空白处或按 Esc 关闭</div>' +
         '</div>';
       document.body.appendChild(el);
-      var f = el.querySelector('iframe');
-      if (f) f.src = 'https://video.zhihu.com/video/' + vid;
       videoEl = el;
       lockScroll();
       el.addEventListener('click', function (e) { if (e.target === el) closeVideo(); });
+
+      var v = el.querySelector('video');
+      var status = el.querySelector('.zh-video-status');
+      try {
+        var j = await fetchJSON(
+          '/api/v4/video/play_info?r=' + encodeURIComponent(vid + (aid || '')),
+          { 'content-type': 'application/json' },
+          {
+            content_id: String(aid || ''),
+            content_type_str: 'answer',
+            video_id: String(vid),
+            scene_code: 'answer_detail_web',
+            is_only_video: true
+          }
+        );
+        if (token !== videoLoadToken || videoEl !== el) return;   // 加载期间已关闭/换了视频
+        var urls = videoUrlsFromInfo(j);
+        if (!urls.length) throw new Error('播放信息里没有可用的视频地址');
+        if (poster) v.setAttribute('poster', poster);
+
+        var next = 0;
+        var play = function () {
+          try { var p = v.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+        };
+        v.addEventListener('error', function () {
+          if (token !== videoLoadToken) return;
+          if (next < urls.length) { v.src = urls[next++]; v.load(); play(); return; }
+          if (status) { status.style.display = 'block'; status.textContent = '视频加载失败，请稍后重试'; }
+        });
+        v.src = urls[next++];
+        if (status) status.style.display = 'none';
+        play();
+      } catch (e) {
+        if (token !== videoLoadToken || videoEl !== el) return;
+        if (status) {
+          status.style.display = 'block';
+          status.textContent = '视频加载失败：' + apiErrorText(e, '请稍后重试');
+        }
+        console.warn('[zh-old] 视频加载失败', e);
+      }
     }
 
     function closeVideo() {
       if (!videoEl) return;
-      // 移除 iframe 可立即停止播放并释放播放器
+      // 先暂停并清空 src，再移除节点，立即停止播放并释放播放器
+      var v = videoEl.querySelector('video');
+      if (v) { try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} }
       if (videoEl.parentNode) videoEl.parentNode.removeChild(videoEl);
       videoEl = null;
       unlockScroll();
@@ -1271,7 +1349,9 @@
       if (vcard) {
         ev.preventDefault();
         var vid = vcard.getAttribute('data-vid');
-        if (vid) openVideo(vid);
+        var vwrap = vcard.closest('.zh-question-answer-wrapper');
+        var vaid = vwrap ? vwrap.getAttribute('data-aid') : '';
+        if (vid) openVideo(vid, vaid, vcard.getAttribute('data-poster'));
         return;
       }
 
@@ -1546,7 +1626,8 @@
       '.zm-item-rich-text a.zh-video-card:before{content:"\u25b6";position:absolute;left:12px;top:50%;transform:translateY(-50%);width:20px;height:20px;line-height:20px;text-align:center;border-radius:50%;background:#0e6eb8;color:#fff;font-size:10px}',
       '.zh-video-overlay{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;background:rgba(0,0,0,.86);display:flex;align-items:center;justify-content:center}',
       '.zh-video-box{position:relative;width:min(960px,92vw);aspect-ratio:16/9;background:#000;box-shadow:0 0 40px rgba(0,0,0,.6)}',
-      '.zh-video-box iframe{width:100%;height:100%;border:0;display:block;background:#000}',
+      '.zh-video-box video{width:100%;height:100%;display:block;background:#000;object-fit:contain}',
+      '.zh-video-status{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;color:#ddd;font-size:13px;padding:0 20px;pointer-events:none}',
       '.zh-video-close{position:absolute;right:-13px;top:-13px;width:30px;height:30px;border-radius:50%;background:#fff;color:#333;border:0;font-size:18px;line-height:30px;text-align:center;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.35);padding:0}',
       '.zh-video-close:hover{background:#0e6eb8;color:#fff}',
       '.zh-video-hint{position:absolute;left:0;right:0;bottom:-26px;text-align:center;color:#bbb;font-size:12px}'
