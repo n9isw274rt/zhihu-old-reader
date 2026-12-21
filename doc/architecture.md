@@ -119,7 +119,12 @@ document-start
 
 - `lazyContentImgs()`：正文/评论 HTML 在**解析前**插入 `loading="lazy" decoding="async"`，避免 `document.write` 解析到 `<img>` 就开始下所有图；
 - `fixImages()`：`noscript` 里的真图抄给隔壁懒加载图；`data-original`/`data-actualsrc` → `src`；按 `data-rawwidth/height` 写死宽高防抖动；清除 `lazy` 类；头像/表情/小图不进灯箱；
-- 视频卡片：识别 `video/<id>` 链接，点击用弹层 iframe 播放，关闭时移除 iframe 停止播放；
+- 视频卡片：识别 `video/<id>` 链接（`link.zhihu.com/?target=...` 与 `data-lens-id` 都支持），点击后
+  `POST /api/v4/video/play_info?r=<videoId><answerId>`，请求体
+  `{content_id, content_type_str:'answer', video_id, scene_code:'answer_detail_web', is_only_video:true}`；
+  从 `video_play.playlist.mp4[]` 取直链，优先 H.264、按 FHD>HD>SD 排序，用弹层内 `<video controls>` 播放，
+  地址报错自动试下一个候选，关闭时 pause + 清空 src + 移除节点。
+  **不要再用 `video.zhihu.com/video/<id>` iframe**：现在只加载播放器脚本、整块黑屏（2026-12-22 实测）；
 - 灯箱：滚轮缩放、Esc/点击关闭、锁滚动。
 
 ## 主页

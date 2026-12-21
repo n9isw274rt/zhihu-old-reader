@@ -8,7 +8,7 @@
 	"scripts": {
 		"build": "node scripts/build.mjs",
 		"lint": "eslint .",
-		"test": "node tests/repro-exit.mjs ./v3.js && node tests/repro-shell.mjs ./v3.js && node tests/repro-replies.mjs ./v3.js",
+		"test": "node tests/repro-exit.mjs ./v3.js && node tests/repro-shell.mjs ./v3.js && node tests/repro-replies.mjs ./v3.js && node tests/repro-video.mjs ./v3.js",
 		"verify": "pnpm lint && pnpm test && pnpm run build",
 		"e2e": "node tests/e2e-exit.mjs ./v3.js",
 		"perf": "node tests/perf-probe.mjs ./v3.js",
