@@ -5,6 +5,56 @@
 
 ## [Unreleased]
 
+## [3.1.4] - 2026-12-29
+
+### Fixed
+
+- 分享按钮现在复制带 question 的完整链接（`/question/<qid>/answer/<aid>`）。原来复制的短链
+  `/answer/<aid>` 不在脚本的 `@match` 与 `routeKind()` 范围内，收到链接的人会落到知乎原版页面，
+  旧版阅读器接不上，也就定位不到被分享的那条回答。
+- 赞同/反对/感谢/收藏/时间按钮保持短链不变：它们的语义是「在原站操作（需登录）」，必须落到原版页面。
+- z.css 地址校验收紧：`readLearnedCssUrl()` / `healCssUrl()` 原来的正则只挡空格和尖括号，
+  外域绝对地址、协议相对地址、`javascript:` 协议都能通过，而 `tryFetchCss()` 会把这个地址
+  fetch 回来**内联进 `<style>`**，等于往页面注入任意 CSS。现在统一走 `SAFE_CSS_URL`，
+  只接受站内根相对路径。
+- 正文清洗补齐（审计 C5）：`safeContent()` 现在整段摘掉 `iframe`/`object`/`embed`/`applet`/
+  `base`/`form`/`link`/`meta`/`svg`，摘掉 `srcdoc`，作废 `vbscript:`/`data:` 协议
+  （`src` 上仍放行 `data:image`），摘掉 `style` 里的 `expression()`。仍是黑名单，白名单化未做。
+- 定位偏移：从 `/answer/<id>` 永久链接进来时，目标上方的图若缺 `data-rawwidth`/`data-rawheight`，
+  加载完上方内容会下移、位置就偏了。现在等未加载完的图 `load`/`error` 后校正一次，
+  用户已手动滚走（位移 ≥ 8px）就不拽回去，3s 兜底超时。
+- 主页轮询清理：`bootHome()` 的两个 `setInterval`（1500ms / 800ms）原来转换完成后只是提前 return、
+  一直挂在 window 上空转，现在 `converted` 后 `clearHomeTimers()`；转换失败时保留（按钮要能重试）。
+- 减少动态效果：`navGo()`、加载更多后定位、回到顶部三处平滑滚动统一走 `scrollSmoothTo()`，
+  命中 `prefers-reduced-motion: reduce` 时改用瞬时滚动。
+- 复制链接不再把内容挂到 `window.__zhLastCopied`（没有任何读取方，同页面脚本都读得到，没必要暴露）。
+
+### Added
+
+- `tests/repro-sanitize.mjs`：正文清洗回归，24 条断言（危险标签/属性/协议全部摘掉，正常段落、链接、
+  图片、`data:image`、内联样式、`data-*` 属性原样保留，且页面脚本未被执行）；已接入 `pnpm test`。
+- `tests/repro-shell.mjs` 新增分享链接断言：分享按钮的 `data-url`/`href` 带 question 且指向当前回答，
+  其余按钮仍为短链（两种 CSS 模式各 3 条）。
+- `AGENTS.md`：给 AI 编码代理的入口说明——文档索引 + 不可逆/易错约束清单。细节仍以 `CONTRIBUTING.md` 为准。
+- `scripts/release-check.mjs`（`pnpm run release:check`）：发版自检。校验版本号没被发过（本地 + 远端 tag）、
+  大于最新 tag、CHANGELOG 有对应版本段、`package.json` 引用的脚本都已入库、`@name`/`@namespace`/
+  `@updateURL`/`@downloadURL` 与上个 tag 一致、`dist/` 未入库。
+- `release.yml` 新增「版本号必须大于已发布版本」一步：拦重发同版本号。
+
+### Changed
+
+- 发版文档补上「发版前确认目标 tag 未被占用」与「不要用 `workflow_dispatch` 重发已存在的版本号」：
+  `build.mjs` 的 CI 校验只比对 tag/`--version` 与源码 `@version`，重发同版本会校验通过但老用户收不到更新。
+  同时提醒本地 tag/远端引用可能陈旧，先 `git fetch --tags origin`。
+- `CONTRIBUTING.md` 的「改行为时同时补」补上 `doc/audit.md`（历史快照，只补后续状态不改结论），
+  并写明新测试文件是 untracked、`git commit -am` 会漏掉它；测试清单从 3 个同步到 5 个。
+- `doc/README.md` 的 `tests/` 清单补齐（`repro-video` / `repro-sanitize` / `bench-startup` / `bench-server`）；
+  `tests/bench-server.mjs` 头部残留的 `archive/` 路径已修正。
+- 版本号规则落到 `doc/release.md`「该动第几位」：按 CHANGELOG 段落判 PATCH / MINOR / MAJOR
+  （判据是"用户能不能看出来"，不是改动量），第 4 段只用于「同一版本需要老用户重新拉一遍」；
+  `build.mjs` 只接受 1~4 段纯数字，不接受 `-rc` 之类后缀。`release-check.mjs --suggest` 按规则给建议，
+  常规自检会报「CHANGELOG 段落与实际升的位数不自洽」。**版本号由维护者决定，代理只给建议和理由。**
+
 ## [3.1.3] - 2026-12-22
 
 ### Fixed

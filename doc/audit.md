@@ -37,7 +37,7 @@
 | C2 | 中 | `/log` 的 `fetchText()` 没有超时（known-issues 原待修项） | 外壳一卡住，46px 占位就长期空着 | **已修**：`CFG.TEXT_TIMEOUT = 8000`，AbortController 超时后走失败分支 |
 | C3 | 中 | 根评论「加载更多」没有空页/无新增保护 | 返回全是重复项且 `list.length >= LIMIT` 时会反复挂同一个「加载更多评论」 | 保留建议，见 `known-issues.md` |
 | C4 | 中 | 单文件 2300+ 行，工具/骨架/问题页/主页/样式/入口全在一个 `v3.js`；没有 ESLint/Prettier/EditorConfig | `v3.js` 用 2 空格 + `var`，`scripts/`、`package.json` 用 tab + `const`；缺少统一风格约束 | 保留建议：按需拆模块或至少补 lint/format；本轮不动大结构以免混入行为变更 |
-| C5 | 中 | `safeContent()` 是黑名单清洗 | 只删 `script`/`style`/`on*`/`javascript:`，未处理 `iframe`/`object`/`embed`/`data:`/`vbscript:` 等；正文来自知乎服务端，风险有限 | 保留建议：换成白名单清洗（如 DOMPurify）或至少补齐黑名单 |
+| C5 | 中 | `safeContent()` 是黑名单清洗 | 只删 `script`/`style`/`on*`/`javascript:`，未处理 `iframe`/`object`/`embed`/`data:`/`vbscript:` 等；正文来自知乎服务端，风险有限 | 保留建议：换成白名单清洗（如 DOMPurify）或至少补齐黑名单。**后续（3.1.4）**：黑名单已补齐并加回归 `tests/repro-sanitize.mjs`；白名单化仍未做 |
 | C6 | 低 | 文档与实现漂移 | `doc/README.md` 说 `builtin-nav` 带「3.0.4 的首屏优化」、说两线「功能代码一致」；known-issues 的 `/log`、CI、archive 仍是待办 | **已修**：更新 README/testing/known-issues/architecture/release 与本文；删除过期表述 |
 | C7 | 低 | 冗余目录：`archive/` 95 个一次性脚本（约 178 KB）+ 过期的本地 `dist/` | 其中大量脚本硬编码 `D:/桌面/...`、旧版本号，早已不可运行 | **已修**：删除 `archive/` 和过期 `dist/`，重新构建；`.gitignore` 去掉 archive 规则 |
 | C8 | 低 | 楼中楼链接残留无用的 `data-offset` / `data-count`，重试错误文案会叠加 | `expandReplies()` 原来每次都把「加载失败」拼在上一轮文案后 | **已修**：移除无用属性；用 `data-label` 固定原始文案 |
