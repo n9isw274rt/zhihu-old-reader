@@ -4,7 +4,7 @@
 //   /question/<qid>/log    2014 旧版外壳（可调延迟/失败）
 //   /static/revved/-/css/  z.css（可调延迟/失败/大小）
 //
-// 用法：node archive/bench-server.mjs [--port=8788] [--answers=N] [--ans-delay=MS]
+// 用法：node tests/bench-server.mjs [--port=8788] [--answers=N] [--ans-delay=MS]
 //                                   [--log-delay=MS] [--css-delay=MS] [--css-kb=KB] [--css-fail] [--log-fail]
 import http from 'node:http';
 
