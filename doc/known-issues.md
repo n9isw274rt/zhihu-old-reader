@@ -42,8 +42,11 @@
   摘掉 `srcdoc`，作废 `vbscript:`/`data:`（`src` 上放行 `data:image`），摘掉 `style` 里的 `expression()`。
   **仍是黑名单**，白名单化（DOMPurify / allowlist）没做。回归：`tests/repro-sanitize.mjs`。
 - **定位偏移**：从 `/answer/<id>` 永久链接进来时，目标上方的图如果缺 `data-rawwidth`/`data-rawheight`，
-  `applyImgSize()` 不会写死宽高，图加载完上方内容整体下移、位置就偏了。
-  现在等未加载完的图 `load`/`error` 后校正一次，用户已手动滚走（位移 ≥ 8px）就不拽回去，3s 兜底超时。
+  `applyImgSize()` 不会写死宽高，图加载完上方内容整体下移、位置就偏了（真机实测偏了 456px）。
+  现在**只监听目标上方的图**，加载完校正一次（100ms 防抖，窗口 5s）。
+  「用户有没有滚走」用**显式输入信号**判断（`wheel`/`touchmove`/滚动键/`mousedown`），
+  **不能拿 scrollY 差值判断**——上方布局变化本身就会改 scrollY（实测滚动锚定把 scrollY 顺带改了 141px），
+  那样恰好在最需要校正的时候误判成「用户已滚走」而不校正。回归：`tests/repro-anchor.mjs`。
 - **主页轮询清理**：`bootHome()` 的两个 `setInterval`（1500ms / 800ms）原来转换完成后只是提前 return，
   一直挂在 window 上空转；现在 `converted` 后 `clearHomeTimers()`。转换失败时保留（按钮要能重试）。
 - **减少动态效果**：`navGo()` / 加载更多后定位 / 回到顶部三处平滑滚动统一走 `scrollSmoothTo()`，

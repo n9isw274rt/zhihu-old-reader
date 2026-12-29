@@ -5,7 +5,7 @@
 ```bash
 pnpm install --frozen-lockfile
 pnpm run lint         # ESLint 静态检查（不加 --fix，CI 同款）
-pnpm test             # 五个 jsdom 回归
+pnpm test             # 六个 jsdom 回归
 pnpm run verify       # lint + test + build 一起跑
 # 等价于
 node tests/repro-exit.mjs ./v3.js
@@ -13,6 +13,7 @@ node tests/repro-shell.mjs ./v3.js
 node tests/repro-replies.mjs ./v3.js
 node tests/repro-video.mjs ./v3.js
 node tests/repro-sanitize.mjs ./v3.js
+node tests/repro-anchor.mjs ./v3.js
 ```
 
 | 脚本 | 覆盖点 |
@@ -22,6 +23,7 @@ node tests/repro-sanitize.mjs ./v3.js
 | `tests/repro-replies.mjs` | 楼中楼走 `comment_v5` 接口；`paging.next` 游标翻页；v5 作者/`reply_to_author`/`like_count` 结构；追加顺序与去重；空页提示失败并可重试；旧 `child_comments` 接口不再被请求；`<p>` 正文的前缀同行与 `<br>` 保留；根评论/楼中楼 IP 属地与缺省不占位 |
 | `tests/repro-video.mjs` | `video-box` 识别为视频卡片；点击后 `POST /api/v4/video/play_info`（r 参数与 JSON body 正确）；优先选 H.264 FHD；`<video controls>` + poster；播放报错回退下一个候选；接口失败提示与关闭 |
 | `tests/repro-sanitize.mjs` | 正文清洗：摘掉 `script`/`style`/`iframe`/`object`/`embed`/`base`/`form`/`link`/`meta`/`svg`；摘掉 `on*` 事件属性与 `srcdoc`；作废 `javascript:`/`vbscript:`/`data:text/html` 链接与 `src`；摘掉 `style` 里的 `expression()`；同时确认正常段落/链接/图片/`data:image`/内联样式/`data-*` 属性都原样保留、且没有任何脚本被执行 |
+| `tests/repro-anchor.mjs` | `/answer/<id>` 定位校正：目标上方的图加载完会再校正一次；用户滚走（wheel/touchmove/滚动键/mousedown）后不拽回去；目标下方与目标自身内部的图不触发校正；普通按键不算滚走 |
 | `tests/e2e-exit.mjs` | 真实浏览器（需 CDP）验证退出旧版/点卡片行为；用本地桩页面跑，不依赖登录 |
 | `tests/bench-startup.mjs` | 离线启动耗时 A/B（见下节），桩服务由它自己拉起 |
 
