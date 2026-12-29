@@ -126,6 +126,21 @@ async function run(mode) {
   }
   check(`[${mode}] 正文图片带懒加载`, [...d.querySelectorAll('.zm-item-rich-text img')].every((i) => i.getAttribute('loading') === 'lazy'));
 
+  // 分享必须给出「能定位到这条回答」的完整链接：脚本只接管 /question/<qid>/answer/<aid>
+  // （@match 与 routeKind 都是这个形状），短链 /answer/<aid> 会落到知乎原版页面、接不上旧版阅读器。
+  const shareBtns = [...d.querySelectorAll('.meta-share')];
+  check(`[${mode}] 每条回答都有分享按钮`, shareBtns.length === 3, String(shareBtns.length));
+  check(`[${mode}] 分享链接带 question 且指向当前回答`, shareBtns.length > 0 && shareBtns.every((b) => {
+    const aid = b.closest('.zm-item-answer').getAttribute('data-aid');
+    const want = 'https://www.zhihu.com/question/123456/answer/' + aid;
+    return b.getAttribute('data-url') === want && b.getAttribute('href') === want;
+  }), shareBtns.map((b) => b.getAttribute('data-url')).join(' , '));
+  // 其余按钮语义是「在原站操作（需登录）」，必须保持短链，否则跳过去还是旧版阅读器、点不到原站功能
+  const otherBtns = [...d.querySelectorAll('.zm-item-meta .meta-item:not(.meta-share), .zm-item-meta .meta-time')];
+  check(`[${mode}] 其余按钮保持短链（跳原站操作）`,
+    otherBtns.length > 0 && otherBtns.every((b) => /^https:\/\/www\.zhihu\.com\/answer\/\d+$/.test(b.getAttribute('href') || '')),
+    otherBtns.map((b) => b.getAttribute('href')).join(' , '));
+
   dom.window.close();
 }
 

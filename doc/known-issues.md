@@ -28,12 +28,36 @@
 - 3.0.4 给 `fetchText()` 加了 `AbortController` 超时。3.1.0 之后 `/log` 只在 CSS 自愈路径上出现（带超时），
   页头占位那套东西已经删掉。
 
+### 3.1.4：分享链接、z.css 地址校验、正文清洗、定位与定时器
+
+- **分享链接**：原来复制的是短链 `/answer/<aid>`，不在 `@match` 与 `routeKind()` 范围内，
+  收到链接的人会落到知乎原版页面。改成 `/question/<qid>/answer/<aid>`；
+  其余按钮（赞同/反对/感谢/收藏/时间）保持短链，因为它们要跳原站操作。
+- **z.css 地址校验收紧**：`readLearnedCssUrl()` / `healCssUrl()` 原来的正则
+  `/^[^"'\s<>]*z\.[0-9a-f]+\.css$/` 只挡空格和尖括号，外域绝对地址、协议相对地址、
+  `javascript:` 协议都能通过；而 `tryFetchCss` 会把这个地址 fetch 回来**内联进 `<style>`**。
+  现在统一走 `SAFE_CSS_URL = /^\/(?!\/)[\w/.-]*z\.[0-9a-f]+\.css$/i`，只接受站内根相对路径。
+- **正文清洗补齐**（审计 C5）：`safeContent()` 从「只摘 `script`/`style`/`on*`/`javascript:`」扩到
+  整段摘掉 `iframe`/`object`/`embed`/`applet`/`base`/`form`/`link`/`meta`/`svg`，
+  摘掉 `srcdoc`，作废 `vbscript:`/`data:`（`src` 上放行 `data:image`），摘掉 `style` 里的 `expression()`。
+  **仍是黑名单**，白名单化（DOMPurify / allowlist）没做。回归：`tests/repro-sanitize.mjs`。
+- **定位偏移**：从 `/answer/<id>` 永久链接进来时，目标上方的图如果缺 `data-rawwidth`/`data-rawheight`，
+  `applyImgSize()` 不会写死宽高，图加载完上方内容整体下移、位置就偏了。
+  现在等未加载完的图 `load`/`error` 后校正一次，用户已手动滚走（位移 ≥ 8px）就不拽回去，3s 兜底超时。
+- **主页轮询清理**：`bootHome()` 的两个 `setInterval`（1500ms / 800ms）原来转换完成后只是提前 return，
+  一直挂在 window 上空转；现在 `converted` 后 `clearHomeTimers()`。转换失败时保留（按钮要能重试）。
+- **减少动态效果**：`navGo()` / 加载更多后定位 / 回到顶部三处平滑滚动统一走 `scrollSmoothTo()`，
+  命中 `prefers-reduced-motion: reduce` 时改用瞬时滚动。
+
 ## 待修（暂不修）
 
 暂无。
 
 ## 设计硬约束
 
+- **z.css 地址只接受站内根相对路径**（`SAFE_CSS_URL`）：这个值来自 `localStorage`（同源可写）
+  和 `/log` 的返回内容（页面决定），一旦被换成外域地址，`tryFetchCss()` 会把它 fetch 回来
+  **内联进 `<style>`**，等于往页面注入任意 CSS。别为了「兼容知乎改版」把正则放宽。
 - **`CSS_URL` 是硬编码的带 hash 文件名**：知乎换文件名后，本次访问会走「`localStorage` 学到的地址 → 写死常量 →
   外链 → `BASE_CSS`」，并在外链失败时用 `/log` 学一次正确地址（成功则记住，下次直接命中）。
   也就是说**换文件名后的第一次访问样式会退化**，发版前建议用登录态打开一次 `/log` 顺手核对常量。
@@ -57,5 +81,7 @@
 ## 可选优化（做不做都行）
 
 - 旧版主页点卡片时**就地接管**（`history.pushState` + 直接 `document.write` 阅读页），省掉整段导航 TTFB（实测 600~1000ms）。
-  代价：返回键要重新加载旧版主页、主页的 `setInterval` 要清掉。详见 `loading.md` 最后一节。
-- `navGo()` 尊重 `prefers-reduced-motion`，命中时用 `behavior:'auto'` 代替平滑滚动。
+  代价：返回键要重新加载旧版主页、主页的 `setInterval` 要清掉（现已会随 `converted` 自动清，见上面已修条目）。详见 `loading.md` 最后一节。
+- 正文清洗**白名单化**（DOMPurify 或自写 allowlist）：黑名单已补齐，但白名单更稳。
+- 目标回答不在首屏 20 条内时**自动翻页定位**：现在从 `/answer/<id>` 进来只找首屏，找不到就静默停在页顶。
+  要做的话得先定翻页上限，否则几千回答的问题会一次性拉爆。

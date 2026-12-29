@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         知乎旧版阅读器 · 自建导航条版
 // @namespace    https://github.com/n9isw274rt/zhihu-old-reader
-// @version      3.1.3
+// @version      3.1.4
 // @description  知乎旧版界面（自建导航条版）：问题页打开即接管，不再加载原站页面（?zh_raw=1 看原页）；顶栏为脚本自带的 2014 蓝色导航条；含图片放大、楼中楼、评论分页、排序、竖排阅读导航、视频弹层
 // @author       n9isw274rt
 // @match        https://www.zhihu.com/
@@ -90,6 +90,22 @@
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
+  }
+
+  // 尊重系统的「减少动态效果」设置：命中时用瞬时滚动代替平滑滚动
+  function prefersReducedMotion() {
+    try {
+      return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function scrollSmoothTo(top) {
+    var y = Math.max(0, top);
+    if (prefersReducedMotion()) { window.scrollTo(0, y); return; }
+    try { window.scrollTo({ top: y, behavior: 'smooth' }); }
+    catch (e) { window.scrollTo(0, y); }
   }
 
   function fmtDate(ts) {
@@ -185,16 +201,23 @@
   }
 
   // 回答正文要整段 document.write 进页面，先把可执行内容摘掉（正常内容走快路径，零开销）
-  var UNSAFE_HINT = /<script|<style|on[a-z]+\s*=|javascript:/i;
+  //
+  // 这是黑名单清洗（审计 C5 留下的建议）：正文来自知乎服务端，风险有限，但内容本身是 UGC，
+  // 知乎哪天漏了过滤，这层要能接得住。快路径只做「像不像有危险东西」的粗判，宁可多走慢路径也不漏放。
+  var UNSAFE_HINT = /<script|<style|<iframe|<object|<embed|<applet|<base|<form|<link|<meta|<svg|on[a-z]+\s*=|srcdoc|javascript:|vbscript:|data:/i;
+  // 整段摘掉：能执行脚本、能改写基址/文档结构、能提交表单、能加载外部资源
+  var DROP_TAGS = 'script,style,iframe,object,embed,applet,base,form,link,meta,svg';
+  var BAD_PROTO = /^\s*(?:javascript|vbscript|data):/i;
+
   function safeContent(html) {
     html = String(html == null ? '' : html);
     if (!UNSAFE_HINT.test(html)) return html;
     try {
       var doc = new DOMParser().parseFromString('<div id="zh-sanitize-root"></div>', 'text/html');
       var root = doc.getElementById('zh-sanitize-root');
-      if (!root) return html.replace(/<script[\s\S]*?<\/script\s*>/gi, '').replace(/<style[\s\S]*?<\/style\s*>/gi, '');
+      if (!root) return stripUnsafeByRegex(html);
       root.innerHTML = html;
-      var bad = root.querySelectorAll('script,style');
+      var bad = root.querySelectorAll(DROP_TAGS);
       for (var i = bad.length - 1; i >= 0; i--) {
         if (bad[i].parentNode) bad[i].parentNode.removeChild(bad[i]);
       }
@@ -204,15 +227,41 @@
         if (!el.attributes) continue;
         for (var k = el.attributes.length - 1; k >= 0; k--) {
           var at = el.attributes[k];
-          if (/^on/i.test(at.name)) el.removeAttribute(at.name);
+          var name = String(at.name || '').toLowerCase();
+          var val = String(at.value || '');
+
+          if (name.indexOf('on') === 0 || name === 'srcdoc') { el.removeAttribute(at.name); continue; }
+
+          // 链接类属性：危险协议直接作废（data: 在 href/action 里能带可执行内容）
+          if (name === 'href' || name === 'xlink:href' || name === 'action' || name === 'formaction') {
+            if (BAD_PROTO.test(val)) el.setAttribute(at.name, '#');
+            continue;
+          }
+          // src 放行 data:image（正文里的 base64 图），其余 data:/javascript: 摘掉
+          if (name === 'src' && BAD_PROTO.test(val) && !/^\s*data:image\//i.test(val)) {
+            el.removeAttribute(at.name);
+            continue;
+          }
+          // 内联样式里能藏 expression()/javascript:
+          if (name === 'style' && /expression\s*\(|javascript:|vbscript:/i.test(val)) {
+            el.removeAttribute(at.name);
+          }
         }
-        var href = el.getAttribute('href');
-        if (href && /^\s*javascript:/i.test(href)) el.setAttribute('href', '#');
       }
       return root.innerHTML;
     } catch (e) {
-      return html.replace(/<script[\s\S]*?<\/script\s*>/gi, '').replace(/<style[\s\S]*?<\/style\s*>/gi, '');
+      return stripUnsafeByRegex(html);
     }
+  }
+
+  // DOMParser 不可用 / 抛错时的兜底：按标签名整段删，再削掉 on* 事件属性
+  function stripUnsafeByRegex(html) {
+    var s = String(html == null ? '' : html);
+    s = s.replace(/<(script|style|iframe|object|embed|applet|base|form|link|meta|svg)[\s\S]*?<\/\1\s*>/gi, '');
+    s = s.replace(/<(script|style|iframe|object|embed|applet|base|form|link|meta|svg)\b[^>]*\/?>/gi, '');
+    s = s.replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+    s = s.replace(/\ssrcdoc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+    return s;
   }
 
   // 一次请求拿整页回答（正文 + 赞同 + 作者）。评论数由另一条请求后台补。
@@ -282,10 +331,17 @@
     '</div>';
 
   // ---------- 主站 z.css：内联取不到时用 /log 学一次正确地址 ----------
+  //
+  // 存下来 / 学回来的地址只接受「站内根相对路径」。这两个值都能被同源脚本改写
+  // （localStorage 同源可写；/log 的返回内容也由页面决定），一旦被换成外域地址，
+  // tryFetchCss 会把它 fetch 回来并内联进 <style>，等于往页面里注入任意 CSS。
+  // 原正则 /^[^"'\s<>]*z\.[0-9a-f]+\.css$/ 只挡空格和尖括号，外域绝对地址、协议相对地址都能过。
+  var SAFE_CSS_URL = /^\/(?!\/)[\w/.-]*z\.[0-9a-f]+\.css$/i;
+
   function readLearnedCssUrl() {
     try {
       var u = localStorage.getItem(CSS_URL_KEY) || '';
-      return /^[^"'\s<>]*z\.[0-9a-f]+\.css$/i.test(u) ? u : '';
+      return SAFE_CSS_URL.test(u) ? u : '';
     } catch (e) {
       return '';
     }
@@ -302,7 +358,7 @@
     var qid = (location.pathname.match(/question\/(\d+)/) || [])[1];
     if (!qid) return Promise.resolve('');
     cssHealP = fetchText('/question/' + qid + '/log', 8000).then(function (html) {
-      var m = /href=["']([^"']*\/static\/revved\/-\/css\/z\.[0-9a-f]+\.css)["']/i.exec(String(html || ''));
+      var m = /href=["'](\/(?!\/)[\w/.-]*z\.[0-9a-f]+\.css)["']/i.exec(String(html || ''));
       var u = m ? m[1] : '';
       if (!u) return '';
       rememberCssUrl(u);
@@ -725,7 +781,7 @@
       var el = navItems[target];
       if (!el) return;
       var y = el.getBoundingClientRect().top + window.scrollY - NAV_TOP_GAP;
-      window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+      scrollSmoothTo(y);
     }
 
     // ---------- 8. 计数 / 加载更多 ----------
@@ -820,11 +876,7 @@
         // 底部“加载更多回答”：把视口带到新加载的第一条，别让用户以为没反应
         if (source === 'pager' && firstNew) {
           var top = firstNew.getBoundingClientRect().top + window.scrollY - NAV_TOP_GAP;
-          try {
-            window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
-          } catch (e) {
-            window.scrollTo(0, Math.max(0, top));
-          }
+          scrollSmoothTo(top);
         } else if (source === 'nav') {
           toast('已加载 ' + fresh.length + ' 条回答');
         }
@@ -940,6 +992,11 @@
       var au = a.author || {};
       var aid = esc(a.id);
       var answerUrl = 'https://www.zhihu.com/answer/' + aid;
+      // 分享要给出「能定位到这条回答」的完整链接。脚本只接管 /question/<qid>/answer/<aid>
+      // （@match 与 routeKind 都是这个形状），短链 /answer/<aid> 会落到知乎原版页面、
+      // 旧版阅读器接不上，收到链接的人也就看不到自己分享的那条回答。
+      // 其余按钮（赞同/反对/感谢/收藏/时间）的语义是「在原站操作」，保持短链不变。
+      var shareUrl = 'https://www.zhihu.com/question/' + qid + '/answer/' + aid;
       var peopleUrl = au.url_token ? ('https://www.zhihu.com/people/' + au.url_token)
                     : (au.id ? ('https://www.zhihu.com/people/' + au.id) : '');
       var avatar = au.avatar_url
@@ -966,7 +1023,7 @@
           '<a class="toggle-comment" data-aid="' + aid + '" data-total="' + ccount + '" role="button">' + (hasCc ? ccount + ' 条评论' : '查看评论') + '</a>' +
           '<a class="meta-item" href="' + answerUrl + '" target="_blank" rel="noopener noreferrer" title="在原站操作（需登录）">感谢</a>' +
           '<a class="meta-item" href="' + answerUrl + '" target="_blank" rel="noopener noreferrer" title="在原站操作（需登录）">收藏</a>' +
-          '<a class="meta-item meta-share" href="' + answerUrl + '" target="_blank" rel="noopener noreferrer" data-url="' + answerUrl + '" title="复制链接">分享</a>' +
+          '<a class="meta-item meta-share" href="' + shareUrl + '" target="_blank" rel="noopener noreferrer" data-url="' + shareUrl + '" title="复制这条回答的链接">分享</a>' +
           '<a class="meta-time" href="' + answerUrl + '" target="_blank" rel="noopener noreferrer">' + fmtDate(a.updated_time) + '</a>' +
         '</div>' +
         '<div class="zm-comment-box" data-aid="' + aid + '" style="display:none"></div>' +
@@ -1306,6 +1363,7 @@
     }
 
     // ---------- 13. 复制 ----------
+    // 不把复制的内容挂到 window 上：链接本身不敏感，但同页面任何脚本都读得到，没必要暴露。
     function legacyCopy(text) {
       var ta = document.createElement('textarea');
       ta.value = text;
@@ -1316,15 +1374,12 @@
       try { okFlag = document.execCommand('copy'); } catch (e) {}
       if (ta.parentNode) ta.parentNode.removeChild(ta);
       if (!okFlag) throw new Error('copy failed');
-      window.__zhLastCopied = text;
       return true;
     }
 
     function copyText(text) {
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        return navigator.clipboard.writeText(text).then(function () {
-          window.__zhLastCopied = text;
-        }, function () {
+        return navigator.clipboard.writeText(text).then(function () {}, function () {
           return legacyCopy(text);
         });
       }
@@ -1365,7 +1420,7 @@
         var navSort = t.closest('.zh-nav-sort');
         if (navSort) { ev.preventDefault(); setSort(navSort.getAttribute('data-sort')); return; }
         if (t.closest('.zh-nav-more')) { ev.preventDefault(); loadMore('nav'); return; }
-        if (t.closest('.zh-nav-top')) { ev.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+        if (t.closest('.zh-nav-top')) { ev.preventDefault(); scrollSmoothTo(0); return; }
         return;
       }
 
@@ -1791,8 +1846,38 @@
     if (wantAid) {
       var target = document.getElementById('answer-' + wantAid);
       if (target) {
-        var ty = target.getBoundingClientRect().top + window.scrollY - NAV_TOP_GAP;
-        window.scrollTo(0, Math.max(0, ty));
+        var jumpToTarget = function () {
+          var ty = target.getBoundingClientRect().top + window.scrollY - NAV_TOP_GAP;
+          window.scrollTo(0, Math.max(0, ty));
+          return window.scrollY;
+        };
+        var landedAt = jumpToTarget();
+
+        // 目标上方的图如果缺 data-rawwidth/height，applyImgSize 不会写死宽高，
+        // 图加载完上方内容会整体下移，位置就偏了：等它们加载完再校正一次。
+        // 用户已经自己滚走就不拽回去。
+        var pending = [].slice.call(document.querySelectorAll('.zm-item-rich-text img')).filter(function (im) {
+          return !im.complete && im.getAttribute('src');
+        });
+        if (pending.length) {
+          var left = pending.length;
+          var settled = false;
+          var settle = function () {
+            if (settled || --left > 0) return;
+            settled = true;
+            if (Math.abs(window.scrollY - landedAt) < 8) jumpToTarget();
+          };
+          pending.forEach(function (im) {
+            im.addEventListener('load', settle, { once: true });
+            im.addEventListener('error', settle, { once: true });
+          });
+          // 兜底：lazy 图在视口外可能一直不触发 load/error，别无限等
+          setTimeout(function () {
+            if (settled) return;
+            settled = true;
+            if (Math.abs(window.scrollY - landedAt) < 8) jumpToTarget();
+          }, 3000);
+        }
       }
     }
     return true;
@@ -2444,6 +2529,13 @@
     showBtn('旧版主页', function () { startManual(); });
   }
 
+  // 主页这两个轮询在转换完成后就没用了（原本只是提前 return，一直挂在 window 上空转）。
+  // 转换失败时 converted 仍是 false，轮询要留着——按钮得保持可重试。
+  var homeTimers = [];
+  function clearHomeTimers() {
+    while (homeTimers.length) { try { clearInterval(homeTimers.pop()); } catch (e) {} }
+  }
+
   function bootHome() {
     if (routeKind() !== 'home') return;
     if (/[?&]zh_old=1(?:&|$)/.test(location.search)) { startFromMark('home'); return; }
@@ -2452,22 +2544,29 @@
     setTimeout(syncEntry, 1200);
     setTimeout(syncEntry, 2500);
 
+    var stopIfDone = function () {
+      if (!converted) return false;
+      clearHomeTimers();
+      return true;
+    };
+
     // 页面把按钮清掉（SPA 重渲染）就补回来；只在没转换时跑
-    setInterval(function () {
-      if (converted || busy) return;
+    homeTimers.push(setInterval(function () {
+      if (stopIfDone() || busy) return;
       if (routeKind() !== 'home') return;
       if (!btn || !btn.parentNode) syncEntry();
-    }, 1500);
+    }, 1500));
 
     // 站内 SPA 跳转后按钮文案跟着换（不自动转换）
     var lastPath = location.pathname + location.search;
-    setInterval(function () {
+    homeTimers.push(setInterval(function () {
+      if (stopIfDone()) return;
       var now = location.pathname + location.search;
       if (now === lastPath) return;
       lastPath = now;
-      if (converted || busy) return;
+      if (busy) return;
       syncEntry();
-    }, 800);
+    }, 800));
   }
 
   function domReady(fn) {
