@@ -18,7 +18,7 @@
 ```bash
 pnpm install --frozen-lockfile
 pnpm run lint        # ESLint（正确性/可维护性规则，不做风格格式化）
-pnpm test            # 5 个 jsdom 回归：退出误触发 / 首屏外壳 / 楼中楼 / 视频 / 正文清洗
+pnpm test            # 6 个 jsdom 回归：退出误触发 / 首屏外壳 / 楼中楼 / 视频 / 正文清洗 / 定位校正
 pnpm run build       # 生成 dist/zhihu-old-reader.user.js
 pnpm run verify      # 以上三步一起跑，提交前请跑这个
 ```

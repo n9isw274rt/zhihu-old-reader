@@ -30,6 +30,7 @@
 │   ├── repro-replies.mjs     # 楼中楼回复：v5 接口 / 游标分页 / 空页重试
 │   ├── repro-video.mjs       # 视频卡片：play_info 接口 / 原生 video / 候选回退
 │   ├── repro-sanitize.mjs    # 正文清洗：危险标签/属性/协议摘除，正常内容保留
+│   ├── repro-anchor.mjs      # /answer/<id> 定位校正：只等目标上方的图，用户滚走不拽回
 │   ├── e2e-exit.mjs          # 真实浏览器退出行为回归（需 CDP）
 │   ├── perf-probe.mjs        # 首屏性能探针（LCP/CLS/网络，连真实知乎）
 │   ├── bench-startup.mjs     # 离线启动耗时 A/B 基准（本地桩 + CDP）
@@ -47,7 +48,7 @@
 ```bash
 pnpm install          # 安装 jsdom + ESLint
 pnpm run lint         # ESLint 静态检查
-pnpm test             # 5 个 jsdom 回归（退出误触发 / 首屏外壳 / 楼中楼 / 视频 / 正文清洗）
+pnpm test             # 6 个 jsdom 回归（退出误触发 / 首屏外壳 / 楼中楼 / 视频 / 正文清洗 / 定位校正）
 pnpm run build        # 生成 dist/
 pnpm run verify       # lint + test + build 一起跑（提交前用）
 pnpm run release:check # 发版自检（版本号没发过 / CHANGELOG 有对应段 / 没有漏提交的脚本）

@@ -1849,34 +1849,51 @@
         var jumpToTarget = function () {
           var ty = target.getBoundingClientRect().top + window.scrollY - NAV_TOP_GAP;
           window.scrollTo(0, Math.max(0, ty));
-          return window.scrollY;
         };
-        var landedAt = jumpToTarget();
+        jumpToTarget();
 
-        // 目标上方的图如果缺 data-rawwidth/height，applyImgSize 不会写死宽高，
-        // 图加载完上方内容会整体下移，位置就偏了：等它们加载完再校正一次。
-        // 用户已经自己滚走就不拽回去。
+        // 目标上方的图如果缺 data-rawwidth/height，applyImgSize 不会写死宽高，图加载完上方内容整体下移、
+        // 位置就偏了：监听这些图加载完就校正一次。
+        // **只管目标上方的图**：下面的图再高，也顶不到已经渲染在上方的内容。
         var pending = [].slice.call(document.querySelectorAll('.zm-item-rich-text img')).filter(function (im) {
-          return !im.complete && im.getAttribute('src');
+          if (im.complete || !im.getAttribute('src')) return false;
+          return (im.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
         });
         if (pending.length) {
-          var left = pending.length;
-          var settled = false;
-          var settle = function () {
-            if (settled || --left > 0) return;
-            settled = true;
-            if (Math.abs(window.scrollY - landedAt) < 8) jumpToTarget();
+          // 用户有没有手动滚走：**不能拿 scrollY 差值判断**——上方布局变化本身就会改 scrollY
+          // （实测滚动锚定会把 scrollY 顺带改掉一百多像素），那样恰好在最需要校正的时候
+          // 误判成「用户已经滚走了」。改看显式输入信号。
+          var userMoved = false;
+          var onInput = function (ev) {
+            if (ev.type === 'keydown' && !/^(PageUp|PageDown|ArrowUp|ArrowDown|Home|End|Space)$/.test(ev.key || '')) return;
+            userMoved = true;
+          };
+          var INPUTS = ['wheel', 'touchmove', 'keydown', 'mousedown'];
+          INPUTS.forEach(function (t) { window.addEventListener(t, onInput, { passive: true }); });
+
+          var active = true;
+          var timer = 0;
+          var stop = function () {
+            if (!active) return;
+            active = false;
+            clearTimeout(timer);
+            INPUTS.forEach(function (t) { window.removeEventListener(t, onInput); });
+          };
+          // 图可能一张张到，逐张校正会抖；合并成 100ms 一次。
+          var correct = function () {
+            if (!active) return;
+            clearTimeout(timer);
+            timer = setTimeout(function () { if (active && !userMoved) jumpToTarget(); }, 100);
           };
           pending.forEach(function (im) {
-            im.addEventListener('load', settle, { once: true });
-            im.addEventListener('error', settle, { once: true });
+            im.addEventListener('load', correct, { once: true });
+            im.addEventListener('error', correct, { once: true });
           });
-          // 兜底：lazy 图在视口外可能一直不触发 load/error，别无限等
-          setTimeout(function () {
-            if (settled) return;
-            settled = true;
-            if (Math.abs(window.scrollY - landedAt) < 8) jumpToTarget();
-          }, 3000);
+          // 兜底：lazy 图在视口外可能一直不触发 load/error，别无限等。
+          // 实测上方图片在 3s 之后才到，窗口给到 5s。
+          // 输入监听要一直挂到窗口结束：提前撤掉的话，之后就不知道用户滚没滚过，
+          // 兜底那一下会把人拽回去。
+          setTimeout(stop, 5000);
         }
       }
     }
