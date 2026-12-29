@@ -42,6 +42,39 @@ jobs:
       - name: 回归测试
         run: pnpm test
 
+      # build.mjs 只校验「tag/--version 与源码 @version 相等」，不校验这个版本是否已经发过。
+      # 重发同版本号会一路通过，但产物 @version 不变 → Tampermonkey 认为没有新版本，老用户收不到更新。
+      # 这里用 dist-nav 上实际发布的产物版本做一次递增校验。
+      - name: 校验版本号必须大于已发布版本
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_VERSION" ]; then
+            VERSION="$INPUT_VERSION"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          echo "待发布版本：$VERSION"
+          PUBLISHED="$(curl -fsSL --max-time 20 \
+            "https://raw.githubusercontent.com/${{ github.repository }}/dist-nav/zhihu-old-reader.user.js" \
+            | sed -n 's#^// @version[[:space:]]\{1,\}##p' | head -n 1 || true)"
+          if [ -z "$PUBLISHED" ]; then
+            echo "::warning::拿不到 dist-nav 上的现有版本（首次发版或网络问题），跳过递增校验"
+            exit 0
+          fi
+          echo "dist-nav 上已发布：$PUBLISHED"
+          if [ "$VERSION" = "$PUBLISHED" ]; then
+            echo "::error::版本号 $VERSION 已经发布过。重发同版本号时 build 校验会通过，但产物 @version 不变，老用户收不到更新。"
+            exit 1
+          fi
+          LOWEST="$(printf '%s\n%s\n' "$PUBLISHED" "$VERSION" | sort -V | head -n 1)"
+          if [ "$LOWEST" != "$PUBLISHED" ]; then
+            echo "::error::版本号 $VERSION 不大于已发布的 $PUBLISHED：版本号只能升，Tampermonkey 不降级。"
+            exit 1
+          fi
+          echo "版本号递增校验通过"
+
       - name: 构建 + 校验
         env:
           INPUT_VERSION: ${{ inputs.version }}
