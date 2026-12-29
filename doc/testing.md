@@ -3,31 +3,49 @@
 ## 自动化回归（jsdom）
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm run lint         # ESLint 静态检查（不加 --fix，CI 同款）
-pnpm test             # 三个 jsdom 回归
+pnpm test             # 五个 jsdom 回归
 pnpm run verify       # lint + test + build 一起跑
 # 等价于
 node tests/repro-exit.mjs ./v3.js
 node tests/repro-shell.mjs ./v3.js
 node tests/repro-replies.mjs ./v3.js
 node tests/repro-video.mjs ./v3.js
+node tests/repro-sanitize.mjs ./v3.js
 ```
 
 | 脚本 | 覆盖点 |
 | --- | --- |
 | `tests/repro-exit.mjs` | 卡片链接带 `?zh_old=1` 时点卡片不会被当成「退出旧版」；主页/问题页的退出入口存在（导航部分在 jsdom 里标 SKIP） |
-| `tests/repro-shell.mjs` | 骨架阶段没有页头；整页渲染时页头/页脚跟正文同时到位、且是 `body` 直接子元素；页头是蓝底白字（`#0e6eb8` + 白字）、有搜索框和导航、没有提问按钮；渲染完成后 body 结构不再变化（无位移）；正常访问一次 `/log` 都不发；z.css 常量 404 时退回外链 + `BASE_CSS` 并用 `/log` 学到正确地址；正文图片带 `lazy` |
+| `tests/repro-shell.mjs` | 骨架阶段没有页头；整页渲染时页头/页脚跟正文同时到位、且是 `body` 直接子元素；页头是蓝底白字（`#0e6eb8` + 白字）、有搜索框和导航、没有提问按钮；渲染完成后 body 结构不再变化（无位移）；正常访问一次 `/log` 都不发；z.css 常量 404 时退回外链 + `BASE_CSS` 并用 `/log` 学到正确地址；正文图片带 `lazy`；分享按钮的 `data-url`/`href` 带 question 且指向当前回答，其余按钮仍是短链 |
 | `tests/repro-replies.mjs` | 楼中楼走 `comment_v5` 接口；`paging.next` 游标翻页；v5 作者/`reply_to_author`/`like_count` 结构；追加顺序与去重；空页提示失败并可重试；旧 `child_comments` 接口不再被请求；`<p>` 正文的前缀同行与 `<br>` 保留；根评论/楼中楼 IP 属地与缺省不占位 |
 | `tests/repro-video.mjs` | `video-box` 识别为视频卡片；点击后 `POST /api/v4/video/play_info`（r 参数与 JSON body 正确）；优先选 H.264 FHD；`<video controls>` + poster；播放报错回退下一个候选；接口失败提示与关闭 |
+| `tests/repro-sanitize.mjs` | 正文清洗：摘掉 `script`/`style`/`iframe`/`object`/`embed`/`base`/`form`/`link`/`meta`/`svg`；摘掉 `on*` 事件属性与 `srcdoc`；作废 `javascript:`/`vbscript:`/`data:text/html` 链接与 `src`；摘掉 `style` 里的 `expression()`；同时确认正常段落/链接/图片/`data:image`/内联样式/`data-*` 属性都原样保留、且没有任何脚本被执行 |
 | `tests/e2e-exit.mjs` | 真实浏览器（需 CDP）验证退出旧版/点卡片行为；用本地桩页面跑，不依赖登录 |
 | `tests/bench-startup.mjs` | 离线启动耗时 A/B（见下节），桩服务由它自己拉起 |
 
 说明：
 
 - `repro-exit.mjs` 里「退出是否真的导航」依赖改写 `location`，当前 jsdom 不支持，相关断言会标 `SKIP`（不是失败）；真机上另有手动验收项。
+- `repro-sanitize.mjs` 的断言要认**属性名**而不是任意文本：测试元素的 `id` 里就带着 `onerror`/`srcdoc` 这些字样，用 `/onerror/i.test(html)` 会误判成没摘掉。
 - jsdom 不会触发 `<link rel=stylesheet>` 的 load 事件，所以「CSS 内联成功/退回外链」这两个分支要靠 `fetch` 桩来区分（见脚本里的 `mode`）。
 - 测试脚本从仓库根目录运行，默认读 `./v3.js`，可传别的路径。
+
+### jsdom 覆盖不到什么（回归全绿 ≠ 功能已验证）
+
+jsdom 只跑 DOM 与脚本逻辑。下面这些**必须**在真机（登录态 Edge + CDP，或手动）确认：
+
+- **图片加载**：`load`/`error` 事件、懒加载图、缺 `data-rawwidth`/`data-rawheight` 时的布局变化。
+  jsdom 不下载图片，所以「定位到某条回答后会不会被上方图片顶偏」这类回归测不出来。
+- **滚动与布局**：jsdom 里 `getBoundingClientRect()` 恒为 0、`scrollTo` 不产生真实滚动，
+  任何「滚到哪、停在哪、会不会把用户拽回去」的判定都验不了。
+- **媒体查询**：`prefers-reduced-motion` 这类命中判定。
+- **SPA 路由与定时器**：`history`/`popstate` 之后的行为、`setInterval` 的清理时机、整页导航后的状态。
+- **网络时序**：真实 TTFB、接口限流、登录态差异（未登录更容易被限流）。
+- **视觉**：页头/正文的实际观感与 CLS。
+
+改到上面这些时，交付说明里要写清「哪些项没验、为什么」，不要把回归全绿说成功能已验证。
 
 ## 离线启动耗时 A/B（不联网、不需要登录）
 

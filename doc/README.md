@@ -14,6 +14,7 @@
 | [known-issues.md](known-issues.md) | 已知问题、暂不修的取舍、设计硬约束 |
 | [release.md](release.md) | 版本号规则、tag 发版、CI 行为、回滚方式 |
 | [audit.md](audit.md) | 2026-12-16 开发流程与规范审计：问题清单、已落地的治理与剩余建议 |
+| [../AGENTS.md](../AGENTS.md) | 给 AI 编码代理的入口：文档索引 + 不可逆/易错约束清单 |
 
 ## 项目结构
 
@@ -25,10 +26,14 @@
 ├── tests/                    # 可重复跑的测试/测量脚本（入 git）
 │   ├── cdp.mjs               # 零依赖 CDP 客户端（Node >= 22）
 │   ├── repro-exit.mjs        # 「退出旧版」误触发回归
-│   ├── repro-shell.mjs       # 首屏不等页头 / CSS 内联与兜底回归
+│   ├── repro-shell.mjs       # 首屏不等页头 / CSS 内联与兜底 / 分享链接回归
 │   ├── repro-replies.mjs     # 楼中楼回复：v5 接口 / 游标分页 / 空页重试
+│   ├── repro-video.mjs       # 视频卡片：play_info 接口 / 原生 video / 候选回退
+│   ├── repro-sanitize.mjs    # 正文清洗：危险标签/属性/协议摘除，正常内容保留
 │   ├── e2e-exit.mjs          # 真实浏览器退出行为回归（需 CDP）
-│   └── perf-probe.mjs        # 首屏性能探针（LCP/CLS/网络）
+│   ├── perf-probe.mjs        # 首屏性能探针（LCP/CLS/网络，连真实知乎）
+│   ├── bench-startup.mjs     # 离线启动耗时 A/B 基准（本地桩 + CDP）
+│   └── bench-server.mjs      # bench-startup 用的本地桩服务
 ├── doc/                      # 本目录
 ├── dist/                     # 构建产物（gitignore，CI 推 dist-nav 分支）
 ├── CONTRIBUTING.md           # 分支模型、本地流程、PR 与发布规范
@@ -42,9 +47,10 @@
 ```bash
 pnpm install          # 安装 jsdom + ESLint
 pnpm run lint         # ESLint 静态检查
-pnpm test             # jsdom 回归（退出误触发 / 首屏外壳 / 楼中楼回复）
+pnpm test             # 5 个 jsdom 回归（退出误触发 / 首屏外壳 / 楼中楼 / 视频 / 正文清洗）
 pnpm run build        # 生成 dist/
 pnpm run verify       # lint + test + build 一起跑（提交前用）
+pnpm run release:check # 发版自检（版本号没发过 / CHANGELOG 有对应段 / 没有漏提交的脚本）
 pnpm run perf         # 真机首屏测量（需要先拉起调试用 Edge）
 ```
 
